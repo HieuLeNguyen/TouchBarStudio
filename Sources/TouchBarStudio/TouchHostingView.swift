@@ -4,14 +4,13 @@ import SwiftUI
 /// Bọc giao diện SwiftUI và tự nhận chạm (Touch Bar) hoặc click (cửa sổ xem trước).
 ///
 /// Các vùng từ trái sang phải:
-/// - Vùng nhạc (phím esc + đĩa than + lời): chạm = dừng/phát, chạm 2 lần = bài tiếp,
-///   vuốt sang phải = bài trước, vuốt sang trái = bài tiếp. Chạm gọn vào phím esc vẫn là esc.
+/// - Vùng nhạc (đĩa than + lời): chạm = dừng/phát, chạm 2 lần = bài tiếp,
+///   vuốt sang phải = bài trước, vuốt sang trái = bài tiếp.
 /// - Vùng đồng hồ (đo âm + thời gian): kéo ngang để chỉnh lệch lời.
 /// - Mép phải: trả lại Touch Bar mặc định.
 final class TouchHostingView: NSHostingView<AnyView> {
     /// Hệ số phóng to (cửa sổ xem trước phóng to nên các vùng chạm cũng lớn theo).
     var scale: CGFloat = 1
-    var onEsc: (() -> Void)?
     var onHide: (() -> Void)?
     var onTap: (() -> Void)?
     var onDoubleTap: (() -> Void)?
@@ -25,7 +24,6 @@ final class TouchHostingView: NSHostingView<AnyView> {
     private var zone = Zone.none
     private var startX: CGFloat = 0
     private var lastX: CGFloat = 0
-    private var startedOnEsc = false
     private var handled = false
     private var tapTimer: Timer?
     private var scrubAnchor: CGFloat = 0
@@ -67,7 +65,6 @@ final class TouchHostingView: NSHostingView<AnyView> {
         if x >= Bar.width - Bar.hideWidth - 4 { zone = .none; onHide?(); return }
         if x >= Self.clockStart { zone = .clock; scrubAnchor = x; return }
         zone = .media
-        startedOnEsc = x <= Bar.escWidth + 4
     }
 
     private func move(to rawX: CGFloat) {
@@ -92,7 +89,6 @@ final class TouchHostingView: NSHostingView<AnyView> {
     private func end() {
         defer { zone = .none }
         guard zone == .media, !handled, abs(lastX - startX) < tapSlop else { return }
-        if startedOnEsc { onEsc?(); return }
         if let pending = tapTimer, pending.isValid {
             pending.invalidate()
             tapTimer = nil

@@ -10,10 +10,14 @@ struct LyricLine: Equatable, Codable {
 /// - NetEase Music: có nhiều nhạc Việt và châu Á, dùng khi LRCLIB không có hoặc lỗi.
 /// Lời tìm được lưu vào ~/Library/Caches để lần sau mở lại không phải tải.
 actor LyricsService {
-    private var cache: [String: [LyricLine]] = [:]
+    private struct Entry: Codable { var lines: [LyricLine]; var swapped: Bool }
+    private var cache: [String: Entry] = [:]
     private var lrclibPausedUntil = Date.distantPast
     private let session: URLSession = {
-        let c = URLSessionConfiguration.default
+        // Không giữ cookie: NetEase thấy cookie cũ thì trả danh sách mặc định thay vì kết quả tìm
+        let c = URLSessionConfiguration.ephemeral
+        c.httpCookieAcceptPolicy = .never
+        c.httpShouldSetCookies = false
         c.httpAdditionalHeaders = ["User-Agent": "TouchBarStudio/0.1 (macOS Touch Bar lyrics)"]
         c.timeoutIntervalForRequest = 8
         return URLSession(configuration: c)
@@ -23,22 +27,27 @@ actor LyricsService {
         var lines: [LyricLine]
         /// Máy chủ lỗi/quá tải: nên thử lại sau, khác với "không có lời".
         var failed: Bool
+        /// Bản lời khớp khi đảo tên bài và ca sĩ: tên đang hiện bị ngược, cần đổi lại.
+        var swapped = false
     }
 
     /// Một bản lời ứng viên: biết độ dài trước, lời có thể phải tải thêm (NetEase).
     private struct Candidate {
         let source: String
+        let name: String
+        let artist: String
         let duration: Double
         let load: () async -> String?
     }
 
-    /// Chọn bản có độ dài gần bài đang phát nhất. Video MV có thể dài hơn bản audio cả phút
-    /// (đoạn mở đầu), nên vẫn nhận nếu lệch dưới 2 phút; người dùng vuốt trên Touch Bar để chỉnh lệch.
+    /// Chỉ nhận bản có tên bài khớp (bỏ dấu, bỏ phần trong ngoặc), ưu tiên bản đúng ca sĩ,
+    /// rồi tới bản có độ dài gần bài đang phát nhất. Video MV có thể dài hơn bản audio cả phút
+    /// (đoạn mở đầu), nên vẫn nhận nếu lệch dưới 2 phút; người dùng kéo trên đồng hồ để chỉnh lệch.
     func lyrics(title: String, artist: String, duration: Double) async -> Result {
-        let key = "\(artist.lowercased())|\(title.lowercased())"
+        let key = "\(artist.lowercased())|\(title.lowercased())|\(Int(duration / 5))"
         if let hit = cache[key] ?? readDisk(key) {
             cache[key] = hit
-            return Result(lines: hit, failed: false)
+            return Result(lines: hit.lines, failed: false, swapped: hit.swapped)
         }
 
         var candidates: [Candidate] = []
@@ -47,19 +56,48 @@ actor LyricsService {
 
         // Chưa có bản khớp sát thì hỏi thêm NetEase
         var neteaseFailed = false
-        if !candidates.contains(where: { abs($0.duration - duration) <= 3 }) {
+        let closeMatch = candidates.contains { c in
+            abs(c.duration - duration) <= 3 && (Match.title(title, c.name) || (!artist.isEmpty && Match.title(artist, c.name)))
+        }
+        if !closeMatch {
             if let n = await neteaseCandidates(title: title, artist: artist) { candidates += n } else { neteaseFailed = true }
         }
 
         var lines: [LyricLine] = []
+        var swapped = false
         var used = "-"
+        // Video Việt hay đặt "TÊN BÀI - CA SĨ" nên chấp nhận cả khi tên bài và ca sĩ bị đảo
+        func fits(_ c: Candidate) -> (ok: Bool, artistOK: Bool) {
+            if Match.title(title, c.name) { return (true, Match.artist(artist, c.artist)) }
+            if !artist.isEmpty, Match.title(artist, c.name) { return (true, Match.artist(title, c.artist)) }
+            return (false, false)
+        }
+        // Bản remix / sped up / nightcore đã đổi nhịp: chỉ nhận lời khi độ dài gần như trùng,
+        // nếu không thà hiện tên bài còn hơn hiện lời lệch dần
+        let variant = Match.isVariant(title)
         let ranked = candidates
-            .filter { duration <= 0 || abs($0.duration - duration) < 120 }
-            .sorted { abs($0.duration - duration) < abs($1.duration - duration) }
+            .filter { (duration <= 0 || abs($0.duration - duration) < (variant ? 3 : 120)) && fits($0).ok }
+            // Bản ghép tên bằng " x " không có chữ "remix" nên chỉ bắt buộc cùng loại với các từ khoá rõ ràng
+            .filter { !variant || Match.sameVariant($0.name, as: title) || Match.variantWords(title).isEmpty }
+            .sorted { a, b in
+                let fa = fits(a).artistOK, fb = fits(b).artistOK
+                if fa != fb { return fa }
+                // Ưu tiên bản ghi đúng chiều tên bài/ca sĩ (trên LRCLIB có bản người đăng ghi ngược)
+                let na = Match.title(title, a.name), nb = Match.title(title, b.name)
+                if na != nb && abs(abs(a.duration - duration) - abs(b.duration - duration)) <= 2 { return na }
+                return abs(a.duration - duration) < abs(b.duration - duration)
+            }
+        Log.write("  xếp hạng: " + ranked.prefix(3).map { "\($0.source) \(Int($0.duration))s \"\($0.name)\"" }.joined(separator: " ; "))
         for c in ranked.prefix(3) {
-            if let lrc = await c.load() {
+            let lrc = await c.load()
+            if lrc == nil { Log.write("  không tải được lời \(c.source) \"\(c.name)\"") }
+            if let lrc {
                 lines = Self.parse(lrc)
-                if lines.count >= 4 { used = "\(c.source) \(Int(c.duration))s"; break }
+                if lines.count >= 4 {
+                    used = "\(c.source) \(Int(c.duration))s \"\(c.name)\" / \(c.artist)"
+                    swapped = !Match.title(title, c.name) && Match.title(artist, c.name)
+                    break
+                }
             }
         }
         if lines.count < 4 { lines = [] }
@@ -68,15 +106,18 @@ actor LyricsService {
         let failed = lines.isEmpty && lrclib == nil && (neteaseFailed || candidates.isEmpty)
         Log.write("lyrics '\(artist)' / '\(title)' dur=\(Int(duration)) candidates=\(candidates.count) dùng=\(used) lines=\(lines.count)\(failed ? " (server lỗi, sẽ thử lại)" : "")")
         if !lines.isEmpty {
-            cache[key] = lines
-            writeDisk(key, lines)
+            let entry = Entry(lines: lines, swapped: swapped)
+            cache[key] = entry
+            writeDisk(key, entry)
         }
-        return Result(lines: lines, failed: failed)
+        return Result(lines: lines, failed: failed, swapped: swapped)
     }
 
     // MARK: LRCLIB
 
     private struct LrclibRecord: Decodable {
+        let trackName: String?
+        let artistName: String?
         let syncedLyrics: String?
         let duration: Double?
     }
@@ -97,10 +138,12 @@ actor LyricsService {
             guard let recs = await lrclibSearch(q) else { break }
             anyOK = true
             for r in recs {
-                guard let lrc = r.syncedLyrics, !lrc.isEmpty else { continue }
-                out.append(Candidate(source: "lrclib", duration: r.duration ?? 0, load: { lrc }))
+                guard let lrc = r.syncedLyrics, !lrc.isEmpty, Match.notVariant(r.trackName ?? "", of: title) else { continue }
+                out.append(Candidate(source: "lrclib", name: r.trackName ?? "", artist: r.artistName ?? "",
+                                     duration: r.duration ?? 0, load: { lrc }))
             }
-            if out.contains(where: { abs($0.duration - duration) <= 3 }) { break }
+            // Đã có bản đúng tên, đúng ca sĩ, đúng độ dài thì thôi khỏi hỏi thêm
+            if out.contains(where: { abs($0.duration - duration) <= 3 && Match.title(title, $0.name) && Match.artist(artist, $0.artist) }) { break }
         }
         return anyOK ? out : nil
     }
@@ -131,7 +174,8 @@ actor LyricsService {
 
     private struct NeteaseSearch: Decodable {
         struct Result: Decodable { let songs: [Song]? }
-        struct Song: Decodable { let id: Int; let name: String; let duration: Double }
+        struct Artist: Decodable { let name: String }
+        struct Song: Decodable { let id: Int; let name: String; let duration: Double; let artists: [Artist]? }
         let result: Result?
     }
 
@@ -140,22 +184,41 @@ actor LyricsService {
         let lrc: L?
     }
 
+    /// NetEase tìm kém khi chuỗi dài (nhiều ca sĩ, chữ hoa), nên thử lần lượt:
+    /// tên bài + ca sĩ đầu tiên, chỉ tên bài, rồi thứ tự đảo (video "TÊN BÀI - CA SĨ").
     private func neteaseCandidates(title: String, artist: String) async -> [Candidate]? {
+        let firstArtist = artist.components(separatedBy: CharacterSet(charactersIn: ",&/"))
+            .first?.replacingOccurrences(of: #"(?i)\s+(x|feat\.?|ft\.?)\s+.*$"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        var queries = [title + " " + firstArtist, title]
+        if !firstArtist.isEmpty { queries.append(firstArtist + " " + title.components(separatedBy: CharacterSet(charactersIn: ",&/")).first!) }
+
+        var out: [Candidate] = []
+        var anyOK = false
+        for q in queries {
+            guard let songs = await neteaseSearch(q.trimmingCharacters(in: .whitespaces)) else { continue }
+            anyOK = true
+            out += songs
+            if songs.contains(where: { Match.title(title, $0.name) || Match.title(artist, $0.name) }) { break }
+        }
+        return anyOK ? out : nil
+    }
+
+    private func neteaseSearch(_ query: String) async -> [Candidate]? {
         var c = URLComponents(string: "https://music.163.com/api/search/get")!
-        c.queryItems = [.init(name: "s", value: "\(title) \(artist)"), .init(name: "type", value: "1"), .init(name: "limit", value: "8")]
+        // Chữ Việt dạng tách dấu (NFD) làm NetEase trả kết quả sai, nên dựng lại dạng NFC
+        c.queryItems = [.init(name: "s", value: query.precomposedStringWithCanonicalMapping),
+                        .init(name: "type", value: "1"), .init(name: "limit", value: "8")]
         guard let url = c.url else { return [] }
         var req = URLRequest(url: url)
         req.setValue("https://music.163.com", forHTTPHeaderField: "Referer")
         do {
             let (data, _) = try await session.data(for: req)
             let songs = try JSONDecoder().decode(NeteaseSearch.self, from: data).result?.songs ?? []
-            // Bỏ bản remix/cover nếu tên bài gốc không có chữ đó
-            let plain = songs.filter { s in
-                let n = s.name.lowercased()
-                return ["remix", "cover", "instrumental", "beat", "karaoke"].allSatisfy { !n.contains($0) || title.lowercased().contains($0) }
-            }
+            let plain = songs.filter { Match.notVariant($0.name, of: query) }
             return plain.map { s in
-                Candidate(source: "netease", duration: s.duration / 1000, load: { [session] in
+                Candidate(source: "netease", name: s.name, artist: (s.artists ?? []).map(\.name).joined(separator: ", "),
+                          duration: s.duration / 1000, load: { [session] in
                     guard let u = URL(string: "https://music.163.com/api/song/lyric?id=\(s.id)&lv=1"),
                           let (d, _) = try? await session.data(from: u),
                           let l = try? JSONDecoder().decode(NeteaseLyric.self, from: d) else { return nil }
@@ -171,7 +234,7 @@ actor LyricsService {
     // MARK: Lưu trên đĩa
 
     private var cacheDir: URL {
-        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio/lyrics")
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio/lyrics-v2")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }
@@ -181,13 +244,15 @@ actor LyricsService {
         return cacheDir.appendingPathComponent(String(safe.prefix(200)) + ".json")
     }
 
-    private func readDisk(_ key: String) -> [LyricLine]? {
+    private func readDisk(_ key: String) -> Entry? {
         guard let d = try? Data(contentsOf: file(key)) else { return nil }
-        return try? JSONDecoder().decode([LyricLine].self, from: d)
+        if let e = try? JSONDecoder().decode(Entry.self, from: d) { return e }
+        // File lưu bởi bản cũ chỉ có danh sách câu
+        return (try? JSONDecoder().decode([LyricLine].self, from: d)).map { Entry(lines: $0, swapped: false) }
     }
 
-    private func writeDisk(_ key: String, _ lines: [LyricLine]) {
-        try? JSONEncoder().encode(lines).write(to: file(key))
+    private func writeDisk(_ key: String, _ entry: Entry) {
+        try? JSONEncoder().encode(entry).write(to: file(key))
     }
 
     // MARK: Đọc file LRC

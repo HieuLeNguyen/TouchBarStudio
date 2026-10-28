@@ -29,10 +29,13 @@ final class NowPlaying: ObservableObject {
     private var polling = false
     private var trackKey = ""
 
+    /// Tốc độ phát (YouTube cho chỉnh 0,25x–2x).
+    private var rate: Double = 1
+
     /// Vị trí phát hiện tại, nội suy giữa các lần đọc để chữ chạy mượt.
     func position(at date: Date = Date()) -> Double {
         guard isPlaying else { return anchorPosition }
-        return min(duration > 0 ? duration : .infinity, anchorPosition + date.timeIntervalSince(anchorDate))
+        return min(duration > 0 ? duration : .infinity, anchorPosition + date.timeIntervalSince(anchorDate) * rate)
     }
 
     /// Chế độ demo (--demo): bài giả với lời mẫu để xem hiệu ứng mà không cần mở nhạc.
@@ -56,45 +59,118 @@ final class NowPlaying: ObservableObject {
 
     var isDemo: Bool { source == nil && hasTrack }
 
+    private var tick = 0
+    private var lastSeenSource = Date.distantPast
+
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
         poll()
     }
 
+    /// Mỗi 0,5 giây đọc nhanh đúng tab đang phát (bắt kịp khi tua);
+    /// cứ 2 giây, hoặc khi tab đó biến mất, mới quét lại mọi nguồn.
     private func poll() {
         guard !polling else { return }
         polling = true
+        tick += 1
         let started = Date()
+        let current = tick % 4 == 0 ? nil : source
         pollQueue.async {
-            let snaps = MediaSources.poll()
+            var snaps: [MediaSnapshot] = []
+            if let current, let one = MediaSources.pollOne(current) { snaps = [one] } else { snaps = MediaSources.poll() }
             let latency = Date().timeIntervalSince(started) / 2
             Task { @MainActor in
                 self.polling = false
-                self.apply(self.pick(snaps), latency: latency)
+                switch self.pick(snaps) {
+                case .use(let s): self.apply(s, latency: latency)
+                case .keep: break
+                case .none: self.apply(nil, latency: latency)
+                }
             }
         }
     }
 
-    /// Ưu tiên nguồn đang phát; nếu không có thì giữ nguồn cũ.
-    private func pick(_ snaps: [MediaSnapshot]) -> MediaSnapshot? {
-        if let playing = snaps.first(where: { $0.isPlaying && $0.source == source }) ?? snaps.first(where: \.isPlaying) {
-            return playing
+    private enum Pick { case use(MediaSnapshot), keep, none }
+
+    // MARK: Chọn nguồn khi nhiều nguồn cùng phát
+
+    /// Mỗi nguồn bắt đầu phát từ lúc nào (chỉ cập nhật khi quét toàn bộ).
+    private var playingSince: [String: Date] = [:]
+    private var currentKey: String?
+    /// Nguồn người dùng ghim từ menu; nil = tự chọn.
+    @Published private(set) var pinnedKey: String?
+    /// Các nguồn đang phát, để hiện trong menu.
+    @Published private(set) var playingSources: [(key: String, label: String)] = []
+
+    func pin(_ key: String?) { pinnedKey = key }
+
+    /// Quy tắc giống "Đang phát" của macOS:
+    /// 1. Nguồn ghim trên menu luôn thắng (khi còn mở).
+    /// 2. Nguồn bắt đầu phát gần nhất thắng; nguồn đang hiện giữ nguyên nếu không có nguồn nào mới bật.
+    /// 3. Bắt đầu gần như cùng lúc (< 2 giây) thì ưu tiên app/trang nhạc, rồi YouTube Music, rồi video khác.
+    private func pick(_ snaps: [MediaSnapshot]) -> Pick {
+        // Bỏ video chắc chắn không phải nhạc (YouTube báo thể loại khác Music)
+        let music = snaps.filter { $0.isMusic != false }
+        let now = Date()
+        let fullScan = snaps.count != 1 || snaps.first?.key != currentKey
+        if fullScan {
+            let playingKeys = Set(music.filter(\.isPlaying).map(\.key))
+            playingSince = playingSince.filter { playingKeys.contains($0.key) }
+            for k in playingKeys where playingSince[k] == nil { playingSince[k] = now }
+            playingSources = music.filter(\.isPlaying).map { ($0.key, $0.label) }
         }
-        return snaps.first(where: { $0.source == source }) ?? snaps.first
+
+        if let pinned = pinnedKey {
+            if let s = music.first(where: { $0.key == pinned }) { return use(s) }
+            if fullScan { pinnedKey = nil }   // nguồn ghim đã đóng: quay về tự chọn
+        }
+
+        let playing = music.filter(\.isPlaying)
+        if !playing.isEmpty {
+            let since = { (s: MediaSnapshot) in self.playingSince[s.key] ?? .distantPast }
+            let best = playing.max { a, b in
+                let ta = since(a), tb = since(b)
+                if abs(ta.timeIntervalSince(tb)) < 2 {
+                    if a.priority != b.priority { return a.priority < b.priority }
+                    return b.key == currentKey   // hoà: giữ nguồn đang hiện
+                }
+                return ta < tb
+            }!
+            // Nguồn đang hiện vẫn phát và không có nguồn nào bật sau nó: giữ nguyên, khỏi nhảy qua lại
+            if let cur = playing.first(where: { $0.key == currentKey }), since(best) <= since(cur) || best.key == cur.key {
+                return use(cur)
+            }
+            return use(best)
+        }
+        if let same = music.first(where: { $0.key == currentKey }) { return use(same) }
+        // Tab đang phát tạm mất video (tải lại trang, chuyển bài): giữ nguyên vài giây,
+        // không nhảy sang video đang dừng ở tab khác
+        if source != nil && Date().timeIntervalSince(lastSeenSource) < 6 { return .keep }
+        // Video đang dừng ở tab khác chỉ được nhận khi chưa hiện gì
+        if source == nil, let first = music.first { return use(first) }
+        return .none
+    }
+
+    private func use(_ s: MediaSnapshot) -> Pick {
+        currentKey = s.key
+        return .use(s)
     }
 
     private func apply(_ s: MediaSnapshot?, latency: Double) {
         guard let s else {
             if hasTrack { hasTrack = false; isPlaying = false }
+            source = nil
             return
         }
         hasTrack = true
         source = s.source
+        lastSeenSource = Date()
         if s.isPlaying { lastPlayingDate = Date() }
 
-        let key = "\(s.artist)|\(s.title)"
+        // Gồm cả độ dài: cùng tên bài nhưng đổi từ video tổng hợp sang MV thì phải tìm lại
+        let key = "\(s.artist)|\(s.title)|\(Int(s.duration / 5))"
         if key != trackKey {
             trackKey = key
             title = s.title
@@ -106,11 +182,16 @@ final class NowPlaying: ObservableObject {
         artworkURL = s.artworkURL
         nextTitle = s.nextTitle
 
-        // Chỉ chỉnh lại mốc khi lệch rõ (tua, đổi bài) để tránh chữ bị giật
-        let measured = s.position + (s.isPlaying ? latency : 0)
-        if s.isPlaying != isPlaying || abs(measured - position()) > 0.35 {
+        // Trình duyệt cho biết đúng thời điểm đọc vị trí, nên mốc gần như không lệch;
+        // Music/Spotify thì đoán độ trễ bằng nửa thời gian chạy AppleScript.
+        let now = Date()
+        let sampled = s.sampledAt ?? now.addingTimeInterval(-latency)
+        rate = s.isPlaying ? s.rate : 1
+        let measured = s.position + (s.isPlaying ? now.timeIntervalSince(sampled) * rate : 0)
+        // Chỉ chỉnh mốc khi lệch quá 0,12 giây để chữ không bị giật
+        if s.isPlaying != isPlaying || abs(measured - position(at: now)) > 0.12 {
             anchorPosition = measured
-            anchorDate = Date()
+            anchorDate = now
         }
         isPlaying = s.isPlaying
     }
@@ -128,6 +209,8 @@ final class NowPlaying: ObservableObject {
             let result = await lyricsService.lyrics(title: title, artist: artist, duration: duration)
             guard key == trackKey else { return }
             lyrics = result.lines
+            // Lời khớp theo thứ tự đảo: tên bài và ca sĩ đang hiện bị ngược, đổi lại cho đúng
+            if result.swapped && self.title == title { (self.title, self.artist) = (artist, title) }
             if result.failed && attempt < 4 {
                 // LRCLIB quá tải: thử lại sau, vẫn giữ trạng thái "đang tìm lời"
                 try? await Task.sleep(for: .seconds(15))
@@ -137,6 +220,21 @@ final class NowPlaying: ObservableObject {
             }
             lyricsLoading = false
         }
+    }
+
+    /// Trạng thái để kiểm tra tự động (không chứa lời bài hát): ghi ra
+    /// ~/Library/Caches/TouchBarStudio/state.json mỗi giây.
+    func debugState() -> [String: Any] {
+        let pos = lyricsPosition(at: Date())
+        let idx = lyrics.lastIndex(where: { $0.time <= pos + 0.1 }) ?? -1
+        return [
+            "title": title, "artist": artist, "source": source?.label ?? (isDemo ? "demo" : "-"),
+            "playing": isPlaying, "duration": duration, "position": position(), "offset": lyricOffset,
+            "lyricsCount": lyrics.count, "loading": lyricsLoading, "lineIndex": idx,
+            "lineStart": idx >= 0 ? lyrics[idx].time : -1,
+            "nextLineStart": idx + 1 < lyrics.count ? lyrics[idx + 1].time : -1,
+            "firstLine": lyrics.first?.time ?? -1, "next": nextTitle ?? "",
+        ]
     }
 
     // MARK: Chỉnh lệch lời (vuốt trên Touch Bar)

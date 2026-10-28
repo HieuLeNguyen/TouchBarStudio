@@ -4,30 +4,23 @@ import SwiftUI
 enum Bar {
     static let width: CGFloat = 1004
     static let height: CGFloat = 30
-    static let escWidth: CGFloat = 54
     static let hideWidth: CGFloat = 26
     static let disc: CGFloat = 28
     static let gap: CGFloat = 10
     static let dim = Color(white: 0.30)
+    /// 30 khung hình/giây: đủ mượt trên Touch Bar mà chỉ tốn nửa CPU so với 60.
+    static let frame: Double = 1 / 30
 }
 
 /// Trạng thái riêng của giao diện (icon hiện lên khi chạm đĩa, góc xoay đĩa).
 @MainActor
 final class BarUI: ObservableObject {
     @Published var flashIcon: String?
+    /// Touch Bar đang hiện thì mới vẽ hoạt hình; ẩn đi thì dừng hẳn để đỡ tốn CPU.
+    @Published var active = true
     private var flashTask: Task<Void, Never>?
     /// Đang chỉnh lệch lời thì góc phải hiện độ lệch thay cho thời gian.
     @Published var showOffsetUntil = Date.distantPast
-    /// Phím esc sáng lên một chút khi bấm, giống phím thật.
-    @Published var escPressed = false
-
-    func pressEscVisual() {
-        escPressed = true
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(160))
-            self?.escPressed = false
-        }
-    }
 
     // Góc xoay cộng dồn, chỉ tăng khi đang phát để đĩa dừng đúng chỗ
     private var spinBase: Double = 0
@@ -62,15 +55,10 @@ struct LyricsBarView: View {
 
     var body: some View {
         HStack(spacing: Bar.gap) {
-            // Phím esc giống phím hệ thống (Touch Bar bị chiếm toàn bộ nên phải tự vẽ)
-            RoundedRectangle(cornerRadius: 6).fill(Color(white: ui.escPressed ? 0.45 : 0.21))
-                .overlay(Text("esc").font(.system(size: 13)).foregroundStyle(.white))
-                .frame(width: Bar.escWidth, height: Bar.height)
-                .animation(.easeOut(duration: 0.12), value: ui.escPressed)
             VinylDisc(np: np, ui: ui)
-            LyricsLane(np: np)
+            LyricsLane(np: np, ui: ui)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            LevelMeter(np: np, meter: meter)
+            LevelMeter(np: np, ui: ui, meter: meter)
             EndSlot(np: np, ui: ui)
             Image(systemName: "chevron.compact.right")
                 .font(.system(size: 15, weight: .medium))
@@ -78,6 +66,7 @@ struct LyricsBarView: View {
                 .frame(width: Bar.hideWidth, height: Bar.height)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.12)))
         }
+        .padding(.leading, 8)
         .frame(width: Bar.width, height: Bar.height)
         .background(Color.black)
     }
@@ -90,7 +79,7 @@ struct VinylDisc: View {
     @ObservedObject var ui: BarUI
 
     var body: some View {
-        TimelineView(.animation) { ctx in
+        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { ctx in
             ZStack {
                 Canvas { g, size in drawVinyl(g, size) }
                 ArtworkLabel(url: np.artworkURL)
@@ -151,45 +140,112 @@ struct ArtworkLabel: View {
 
 struct LyricsLane: View {
     @ObservedObject var np: NowPlaying
+    @ObservedObject var ui: BarUI
+
+    /// Điều đang hiện ở vùng lời. `id` khác nhau thì khối hộp lật sang mặt mới.
+    private enum Slot {
+        case line(index: Int, fraction: Double)
+        /// Nhạc dạo / nhạc chờ: `progress` 0...1 tới câu hát kế tiếp.
+        case instrumental(id: Int, progress: Double)
+        case title
+
+        var id: Int {
+            switch self {
+            case .line(let i, _): i
+            case .instrumental(let id, _): -100 - id
+            case .title: -1
+            }
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation) { ctx in
-                let pos = np.lyricsPosition(at: ctx.date)
-                let (index, fraction) = locate(pos)
+            TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { ctx in
+                let slot = locate(np.lyricsPosition(at: ctx.date))
                 ZStack(alignment: .leading) {
-                    LyricLineView(text: text(at: index), fraction: fraction, available: geo.size.width)
-                        .id(index)
+                    content(slot, width: geo.size.width, date: ctx.date)
+                        .id(slot.id)
                         .transition(.asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top)))
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
-                .animation(.spring(response: 0.62, dampingFraction: 0.78), value: index)
+                .animation(.spring(response: 0.62, dampingFraction: 0.78), value: slot.id)
             }
         }
         .clipped()
     }
 
-    /// index -1: chưa tới câu đầu (hiện tên bài), -2: không có lời.
-    private func locate(_ pos: Double) -> (Int, Double) {
-        let lines = np.lyrics
-        guard !lines.isEmpty else { return (-2, 1) }
-        guard let i = lines.lastIndex(where: { $0.time <= pos + 0.15 }) else { return (-1, 1) }
-        let start = lines[i].time
-        let end = i + 1 < lines.count ? lines[i + 1].time : min(start + 6, max(np.duration, start + 1))
-        // Chữ sáng hết trước khi sang câu một chút cho dễ đọc
-        let f = (pos - start) / max(0.4, (end - start) * 0.9)
-        return (i, min(1, max(0, f)))
+    @ViewBuilder
+    private func content(_ slot: Slot, width: CGFloat, date: Date) -> some View {
+        switch slot {
+        case .line(let i, let f):
+            LyricLineView(text: np.lyrics[i].text, fraction: f, available: width)
+        case .instrumental(_, let p):
+            InstrumentalNotes(progress: p, date: date)
+                .frame(width: width, height: Bar.height, alignment: .leading)
+        case .title:
+            LyricLineView(text: titleText, fraction: 1, available: width)
+        }
     }
 
-    private func text(at i: Int) -> String {
-        if i >= 0 {
-            let t = np.lyrics[i].text
-            return t.isEmpty ? "♪" : t
+    private var titleText: String {
+        guard np.hasTrack else { return "" }
+        return np.artist.isEmpty ? np.title : "\(np.title) · \(np.artist)"
+    }
+
+    /// Thời gian ước lượng một câu được hát: theo số chữ, từ 2,5 đến 7 giây.
+    private func sungLength(_ text: String) -> Double {
+        min(7, max(2.5, Double(text.count) * 0.28))
+    }
+
+    private func locate(_ pos: Double) -> Slot {
+        let lines = np.lyrics
+        guard !lines.isEmpty else { return .title }
+        // Hiện câu sớm 0,1 giây để kịp lật hộp, mắt thấy đúng lúc giọng vào
+        let lead = 0.1
+        guard let i = lines.lastIndex(where: { $0.time <= pos + lead }) else {
+            // Nhạc dạo đầu bài: nốt nhạc đầy dần tới câu đầu tiên
+            let first = lines[0].time
+            return first > 2 ? .instrumental(id: 0, progress: pos / first) : .title
         }
-        if !np.hasTrack { return "" }
-        let name = np.artist.isEmpty ? np.title : "\(np.title) · \(np.artist)"
-        if i == -2 && np.lyricsLoading { return name }
-        return name
+        let start = lines[i].time
+        let next = i + 1 < lines.count ? lines[i + 1].time : max(np.duration, start + 6)
+        let text = lines[i].text
+
+        // Dòng trống trong file LRC là đoạn nhạc chờ
+        if text.trimmingCharacters(in: .whitespaces).isEmpty || text == "♪" {
+            return .instrumental(id: i + 1, progress: (pos - start) / max(0.5, next - start))
+        }
+        // Câu đã hát xong mà còn lâu mới tới câu sau (>= 4 giây): coi là nhạc chờ
+        let sungEnd = start + sungLength(text)
+        if next - sungEnd >= 4, pos > sungEnd {
+            return .instrumental(id: i + 1, progress: (pos - sungEnd) / (next - sungEnd))
+        }
+        // Chữ sáng hết trước khi sang câu một chút cho dễ đọc
+        let span = min(next - start, sungLength(text) + 1.5)
+        let f = (pos - start) / max(0.4, span * 0.9)
+        return .line(index: i, fraction: min(1, max(0, f)))
+    }
+}
+
+/// Ba nốt nhạc nhún nhảy trong đoạn nhạc chờ; sáng dần từ trái sang phải
+/// khi câu hát kế tiếp sắp tới, giống dấu ba chấm của Apple Music.
+struct InstrumentalNotes: View {
+    let progress: Double
+    let date: Date
+
+    var body: some View {
+        let t = date.timeIntervalSinceReferenceDate
+        HStack(spacing: 10) {
+            ForEach(0..<3, id: \.self) { k in
+                let lit = min(1, max(0, progress * 3 - Double(k)))
+                Image(systemName: k == 1 ? "music.note" : "music.quarternote.3")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(white: 0.30 + 0.70 * lit))
+                    .scaleEffect(1 + 0.18 * lit)
+                    .offset(y: -3 * sin(t * 4.2 + Double(k) * 0.9))
+            }
+        }
+        .padding(.leading, 2)
     }
 }
 
@@ -250,11 +306,12 @@ extension AnyTransition {
 
 struct LevelMeter: View {
     @ObservedObject var np: NowPlaying
+    @ObservedObject var ui: BarUI
     let meter: AudioMeter
     @State private var shown = [CGFloat](repeating: 0, count: AudioMeter.bandCount)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !ui.active)) { ctx in
             let levels = current(ctx.date)
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<AudioMeter.bandCount, id: \.self) { i in

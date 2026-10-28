@@ -20,14 +20,23 @@ App chạy trên thanh menu (icon đĩa). Touch Bar tự hiện lời khi có nh
   Cần bật **View → Developer → Allow JavaScript from Apple Events** (Chrome) hoặc mục tương tự trong menu Develop (Safari).
 - App Music và Spotify.
 
+Spotify web và SoundCloud không có thẻ audio trong trang: app đọc thanh tiến trình của trang
+(Spotify ghi lại đúng lúc thanh cập nhật nên vẫn lệch dưới 0,05 giây).
+
+### Nhiều nguồn cùng phát
+
+1. Nguồn ghim trong menu **Nguồn phát** luôn thắng.
+2. Nguồn bắt đầu phát gần nhất thắng; nguồn đang hiện được giữ nếu không có nguồn nào mới bật.
+3. Bật gần như cùng lúc thì ưu tiên app/trang nhạc → YouTube thể loại Music → video khác.
+4. Video YouTube không thuộc thể loại Music (game, vlog…) bị bỏ qua.
+
 Lời có mốc thời gian lấy từ [LRCLIB](https://lrclib.net). Bài không có lời đồng bộ thì hiện tên bài.
 
 ## Thao tác trên Touch Bar
 
 | Vùng | Thao tác |
 |---|---|
-| esc | Chạm gọn: phím esc thật (cần quyền Trợ năng) |
-| esc + đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: bài tiếp |
+| Đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: bài tiếp |
 | Đo âm + thời gian | Kéo ngang: chỉnh lệch lời 0,5s mỗi bước |
 | `›` mép phải | Trả lại Touch Bar mặc định (nút đĩa trên Control Strip để mở lại) |
 

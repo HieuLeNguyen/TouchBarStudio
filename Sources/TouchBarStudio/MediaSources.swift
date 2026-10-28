@@ -10,6 +10,39 @@ struct MediaSnapshot {
     var artworkURL: URL?
     var nextTitle: String?
     var source: MediaSource
+    /// Thời điểm đọc `position` (đồng hồ máy). Có thì không cần đoán độ trễ của AppleScript.
+    var sampledAt: Date? = nil
+    var rate: Double = 1
+    /// false khi chắc chắn không phải nhạc (YouTube báo thể loại khác Music, ví dụ video game).
+    var isMusic: Bool? = nil
+    var url: String? = nil
+
+    /// Định danh để nhớ nguồn nào bắt đầu phát lúc nào (tab đổi chỉ số thì vẫn nhận ra nhờ URL).
+    var key: String {
+        switch source {
+        case let .chrome(id, _, _): "\(id)|\(url ?? "")"
+        case .safari: "safari|\(url ?? "")"
+        case .music: "music"
+        case .spotify: "spotify"
+        }
+    }
+
+    /// Điểm ưu tiên khi hai nguồn bắt đầu phát gần như cùng lúc: nhạc trước, video sau.
+    var priority: Int {
+        switch source {
+        case .music, .spotify: return 3
+        default:
+            let u = url ?? ""
+            if ["music.youtube.com", "open.spotify.com", "soundcloud.com", "zingmp3.vn", "nhaccuatui.com",
+                "music.apple.com", "deezer.com", "tidal.com"].contains(where: { u.contains($0) }) { return 3 }
+            return isMusic == true ? 2 : 1
+        }
+    }
+
+    var label: String {
+        let site = url.flatMap { URL(string: $0)?.host?.replacingOccurrences(of: "www.", with: "") } ?? source.label
+        return "\(title) — \(site)"
+    }
 }
 
 enum MediaSource: Equatable {
@@ -36,13 +69,39 @@ enum MediaSources {
 
     /// Chỉ chạy JS trên các trang nhạc/video này để khỏi làm chậm máy.
     static let musicSites = ["youtube.com", "soundcloud.com", "open.spotify.com", "zingmp3.vn", "nhaccuatui.com",
-                             "music.apple.com", "deezer.com", "tidal.com", "mixcloud.com", "bandcamp.com", "nghe.vn"]
+                             "music.apple.com", "deezer.com", "tidal.com", "mixcloud.com", "bandcamp.com", "nghe.vn",
+                             "nhac.vn", "keeng.vn", "chiasenhac.vn", "audiomack.com", "jiosaavn.com"]
 
     // JS chỉ dùng dấu nháy đơn để nhét được vào chuỗi AppleScript.
     static let probeJS = """
     (function(){var ms=[].slice.call(document.querySelectorAll('video,audio'));\
     var m=ms.find(function(e){return e.duration>0&&!e.paused})||ms.find(function(e){return e.duration>0&&e.currentTime>0});\
-    if(!m)return '';var md=navigator.mediaSession&&navigator.mediaSession.metadata;var art='';\
+    var _c=0,_d=0,_p=false,_r=1,h=location.hostname;\
+    if(m){_c=m.currentTime;_d=m.duration;_p=!m.paused;_r=m.playbackRate}\
+    else if(h.indexOf('open.spotify.com')>=0){\
+    var pb=document.querySelector('[data-testid=playback-progressbar]');var inp=pb&&pb.querySelector('input');if(!inp||!(+inp.max))return '';\
+    _d=(+inp.max)/1000;var rd=function(){var el=pb.querySelector('[style*=progress-bar-transform]');\
+    var mm=el&&/progress-bar-transform:\\s*([\\d.]+)%/.exec(el.getAttribute('style'));return mm?parseFloat(mm[1])/100*_d:0};\
+    var sp=window.__tbsSp;if(!sp||sp.pb!==pb){sp=window.__tbsSp={pb:pb,p:rd(),at:0};\
+    sp.obs=new MutationObserver(function(){var v=rd();if(Math.abs(v-sp.p)>0.05){sp.p=v;sp.at=Date.now()}});\
+    sp.obs.observe(pb,{attributes:true,subtree:true,attributeFilter:['style']})}\
+    var lbl=(document.querySelector('[data-testid=control-button-playpause]')||{getAttribute:function(){return ''}}).getAttribute('aria-label')||'';\
+    _p=/pause|t.m d.ng/i.test(lbl);var v0=rd();\
+    if(_p){_c=sp.at?sp.p+(Date.now()-sp.at)/1000:v0;sp.last=_c}else{_c=(sp.last&&sp.last>v0&&sp.last-v0<1.5)?sp.last:v0}}\
+    else if(h.indexOf('soundcloud.com')>=0){\
+    var bar=document.querySelector('.playbackTimeline__progressBar');var wr=document.querySelector('.playbackTimeline__progressWrapper');\
+    if(!bar||!wr)return '';var tt=(document.querySelector('.playbackTimeline__duration span[aria-hidden]')||{}).textContent||'';\
+    _d=tt.split(':').map(Number).reduce(function(a,b){return a*60+b},0)||+wr.getAttribute('aria-valuemax');\
+    var wm=/width:\\s*([\\d.]+)%/.exec(bar.getAttribute('style')||'');_c=wm?parseFloat(wm[1])/100*_d:+wr.getAttribute('aria-valuenow');\
+    _p=!!document.querySelector('.playControl.playing')}\
+    if(!_d)return '';var md=navigator.mediaSession&&navigator.mediaSession.metadata;var art='';\
+    var _t=md&&md.title||'',_a=md&&md.artist||'';\
+    if(!_t){try{var vh=window.innerHeight;var bar0=[].slice.call(document.querySelectorAll('body *')).find(function(e){\
+    var cs=getComputedStyle(e);if(cs.position!=='fixed'&&cs.position!=='sticky')return false;var rc=e.getBoundingClientRect();\
+    return rc.bottom>=vh-2&&rc.height<140&&rc.width>600});\
+    if(bar0){var tx=[].slice.call(bar0.querySelectorAll('*')).filter(function(e){return e.children.length===0&&e.offsetParent}).map(function(e){return e.textContent.trim()})\
+    .filter(function(x){return x.length>1&&!/^\\d+:\\d\\d$/.test(x)&&!/kbps|lossless|^(hq|sq)$/i.test(x)});_t=tx[0]||'';_a=tx[1]||''}}catch(err){}}\
+    if(!_t)_t=document.title.replace(/\\s*[-|]\\s*(NhacCuaTui|Zing MP3|YouTube|SoundCloud|Spotify|Bandcamp|Mixcloud)[^-|]*$/i,'');\
     if(md&&md.artwork&&md.artwork.length)art=md.artwork[md.artwork.length-1].src;var nx='';\
     try{var q=document.querySelector('ytmusic-player-queue-item[selected]');\
     if(q&&q.nextElementSibling){var e=q.nextElementSibling.querySelector('.song-title');if(e)nx=e.textContent}\
@@ -51,7 +110,21 @@ enum MediaSources {
     if(!nx){var a=document.querySelector('.ytp-autonav-endscreen-upnext-title');if(a)nx=a.textContent}\
     if(!nx){var c=document.querySelector('#secondary yt-lockup-view-model h3, #secondary ytd-compact-video-renderer #video-title');if(c)nx=c.textContent}\
     }catch(err){}\
-    return JSON.stringify({t:(md&&md.title)||document.title,a:(md&&md.artist)||'',art:art,c:m.currentTime,d:m.duration,p:!m.paused,n:(nx||'').trim(),u:location.href})})()
+    var ch=null;try{var cur=document.querySelector('.ytp-chapter-title-content');var ct=cur?cur.textContent.trim():'';\
+    var st=[],names=[],seen={};[].slice.call(document.querySelectorAll('ytd-macro-markers-list-item-renderer')).forEach(function(it){\
+    var tm=it.querySelector('#time');var h=it.querySelector('h4');if(!tm)return;\
+    var p=tm.textContent.trim().split(':').map(Number);var s=p.reduce(function(a,b){return a*60+b},0);\
+    if(!isNaN(s)&&!seen[s]){seen[s]=1;st.push(s)}if(h)names.push(h.textContent.trim())});\
+    st.sort(function(a,b){return a-b});\
+    if(names.length&&names.indexOf(ct)<0)ct='';if(/^(in this video|trong video n.y)$/i.test(ct))ct='';\
+    var segs=[].slice.call(document.querySelectorAll('.ytp-chapters-container .ytp-chapter-hover-container'));\
+    if(segs.length>1){var ws=segs.map(function(s){return s.getBoundingClientRect().width});var tot=ws.reduce(function(a,b){return a+b},0);var acc=0;\
+    var marks=st;st=ws.map(function(w){var s=acc/tot*_d;acc+=w;\
+    var best=marks.reduce(function(b,mk){return Math.abs(mk-s)<Math.abs(b-s)?mk:b},-999);return Math.abs(best-s)<3?best:s})}\
+    if(ct&&st.length>1){var i=st.length-1;while(i>0&&st[i]>_c+0.5)i--;ch={s:st[i],e:i+1<st.length?st[i+1]:_d,t:ct}}}catch(err){}\
+    var g='';try{var mf=document.querySelector('#microformat script, ytd-player-microformat-renderer script');\
+    if(mf){var j=JSON.parse(mf.textContent);if(j&&j.name&&document.title.indexOf(j.name)>=0)g=j.genre||''}}catch(err){}\
+    return JSON.stringify({t:_t,a:_a,art:art,c:_c,d:_d,p:_p,n:(nx||'').trim(),u:location.href,ch:ch,g:g,ts:Date.now(),r:_r})})()
     """
 
     static func isRunning(_ bundleID: String) -> Bool {
@@ -125,7 +198,13 @@ enum MediaSources {
         return parseBrowser(Script.run(src)) { .safari(window: $0, tab: $1) }
     }
 
-    private struct Probe: Decodable { let t: String; let a: String; let art: String; let c: Double; let d: Double; let p: Bool; let n: String; let u: String }
+    private struct Probe: Decodable {
+        /// Chương đang phát của video tổng hợp: giây bắt đầu, giây kết thúc, tên chương.
+        struct Chapter: Decodable { let s: Double; let e: Double; let t: String }
+        let t: String; let a: String; let art: String; let c: Double; let d: Double; let p: Bool; let n: String; let u: String
+        let ts: Double?; let r: Double?; let g: String?
+        let ch: Chapter?
+    }
 
     private static func parseBrowser(_ raw: String?, source: (Int, Int) -> MediaSource) -> [MediaSnapshot] {
         guard let raw, !raw.isEmpty else { return [] }
@@ -134,14 +213,47 @@ enum MediaSources {
             guard parts.count == 3, let w = Int(parts[0]), let t = Int(parts[1]),
                   let probe = try? JSONDecoder().decode(Probe.self, from: Data(parts[2].utf8)),
                   probe.d.isFinite else { return nil }
-            let (title, artist) = TitleCleaner.clean(title: probe.t, artist: probe.a, url: probe.u)
+            var (title, artist) = TitleCleaner.clean(title: probe.t, artist: probe.a, url: probe.u)
+            var duration = probe.d, position = probe.c
+            // Video tổng hợp có chương: coi mỗi chương là một bài, vị trí tính từ đầu chương
+            if let ch = probe.ch, ch.e - ch.s >= 60, ch.e - ch.s <= 15 * 60 {
+                let parsed = TitleCleaner.clean(title: ch.t, artist: "", url: probe.u)
+                title = parsed.title
+                artist = parsed.artist
+                duration = ch.e - ch.s
+                position = probe.c - ch.s
+            }
             var art = URL(string: probe.art)
             if art == nil || probe.art.isEmpty, let vid = TitleCleaner.youtubeID(probe.u) {
                 art = URL(string: "https://i.ytimg.com/vi/\(vid)/mqdefault.jpg")
             }
             let next = probe.n.isEmpty ? nil : TitleCleaner.clean(title: probe.n, artist: "", url: "").title
-            return MediaSnapshot(title: title, artist: artist, duration: probe.d, position: probe.c,
-                                 isPlaying: probe.p, artworkURL: art, nextTitle: next, source: source(w, t))
+            return MediaSnapshot(title: title, artist: artist, duration: duration, position: position,
+                                 isPlaying: probe.p, artworkURL: art, nextTitle: next, source: source(w, t),
+                                 sampledAt: probe.ts.map { Date(timeIntervalSince1970: $0 / 1000) },
+                                 rate: probe.r ?? 1,
+                                 isMusic: isMusic(genre: probe.g, url: probe.u), url: probe.u)
+        }
+    }
+
+    /// YouTube ghi thể loại video trong khối microformat (cập nhật cả khi chuyển video trong trang).
+    private static func isMusic(genre: String?, url: String) -> Bool? {
+        if url.contains("music.youtube.com") { return true }
+        guard url.contains("youtube.com"), let genre, !genre.isEmpty else { return nil }
+        return genre == "Music"
+    }
+
+    /// Đọc nhanh đúng một tab đang phát (không quét cả trình duyệt) để bắt kịp khi tua.
+    static func pollOne(_ source: MediaSource) -> MediaSnapshot? {
+        switch source {
+        case let .chrome(id, w, t):
+            let r = Script.run("tell application id \"\(id)\" to execute tab \(t) of window \(w) javascript \(Script.quote(probeJS))", timeout: 1.5)
+            return parseBrowser(r.map { "\(w)\t\(t)\t\($0)" }) { .chrome(bundleID: id, window: $0, tab: $1) }.first
+        case let .safari(w, t):
+            let r = Script.run("tell application id \"com.apple.Safari\" to do JavaScript \(Script.quote(probeJS)) in tab \(t) of window \(w)", timeout: 1.5)
+            return parseBrowser(r.map { "\(w)\t\(t)\t\($0)" }) { .safari(window: $0, tab: $1) }.first
+        case .music: return pollMusic()
+        case .spotify: return pollSpotify()
         }
     }
 
@@ -216,11 +328,13 @@ enum MediaSources {
         let find = "var ms=[].slice.call(document.querySelectorAll('video,audio'));var m=ms.find(function(e){return e.duration>0&&!e.paused})||ms.find(function(e){return e.duration>0});"
         switch cmd {
         case .playPause:
-            return "(function(){\(find)if(m){m.paused?m.play():m.pause()}})()"
+            // Spotify web, SoundCloud không có thẻ audio trong trang: bấm nút của trang
+            return "(function(){\(find)if(m){m.paused?m.play():m.pause();return}"
+                + "var b=document.querySelector('[data-testid=control-button-playpause], .playControl');if(b)b.click()})()"
         case .restart:
             return "(function(){\(find)if(m){m.currentTime=0}})()"
         case .next:
-            return "(function(){var b=document.querySelector('.ytp-next-button, ytmusic-player-bar .next-button, [data-testid=control-button-skip-forward]');if(b){b.click();return}\(find)if(m){m.currentTime=m.duration}})()"
+            return "(function(){var b=document.querySelector('.ytp-next-button, ytmusic-player-bar .next-button, [data-testid=control-button-skip-forward], .skipControl__next');if(b){b.click();return}\(find)if(m){m.currentTime=m.duration}})()"
         case .previous:
             // Nút "bài trước" chỉ hiện trong danh sách phát; video lẻ thì quay lại trang trước
             // JS từ AppleScript chạy ở vùng tách riêng nên không gọi được API player của YouTube.
@@ -231,8 +345,10 @@ enum MediaSources {
                 + "var i=all.indexOf(document.querySelector('ytd-playlist-panel-video-renderer[selected]'));"
                 + "var a=i>0&&(all[i-1].querySelector('a#wc-endpoint')||all[i-1].querySelector('a'));"
                 + "if(a){a.click();return}history.back();return}"
-                + "var b=[].slice.call(document.querySelectorAll('ytmusic-player-bar .previous-button, [data-testid=control-button-skip-back]')).find(function(e){return e.offsetParent!==null});"
-                + "if(b){b.click();if(m&&m.currentTime>3){setTimeout(function(){b.click()},350)}return}"
+                + "var b=[].slice.call(document.querySelectorAll('ytmusic-player-bar .previous-button, [data-testid=control-button-skip-back], .skipControl__previous')).find(function(e){return e.offsetParent!==null});"
+                // Bấm một lần; 0,7 giây sau tên bài vẫn y nguyên (trang chỉ tua về đầu) thì bấm thêm lần nữa
+                + "var md0=(navigator.mediaSession&&navigator.mediaSession.metadata||{}).title;"
+                + "if(b){b.click();setTimeout(function(){var md1=(navigator.mediaSession&&navigator.mediaSession.metadata||{}).title;if(md1===md0)b.click()},700);return}"
                 + "if(m){m.currentTime=0}})()"
         }
     }
@@ -244,7 +360,9 @@ enum TitleCleaner {
         var title = rawTitle.replacingOccurrences(of: " - YouTube Music", with: "")
             .replacingOccurrences(of: " - YouTube", with: "")
         title = title.replacingOccurrences(of: #"^\(\d+\)\s*"#, with: "", options: .regularExpression)
-        let noise = #"\s*[\(\[【][^\)\]】]*(official|mv|m/v|lyric|video|audio|visualizer|live|4k|hd|karaoke|vietsub|engsub|prod)[^\)\]】]*[\)\]】]"#
+        // Chỉ xoá ngoặc có từ rác đứng riêng (\b: "SlimV" không bị coi là "MV"),
+        // và giữ lại ngoặc nói rõ là bản remix/mashup… để còn chọn đúng loại lời
+        let noise = #"\s*[\(\[【](?![^\)\]】]*(remix|mashup|sped|slowed|nightcore))[^\)\]】]*\b(official|mv|m/v|lyrics?|video|audio|visualizer|live|4k|hd|karaoke|vietsub|engsub|prod|mp3|flac|lossless|\d+\s?kbps)\b[^\)\]】]*[\)\]】]"#
         title = title.replacingOccurrences(of: noise, with: "", options: [.regularExpression, .caseInsensitive])
         title = title.replacingOccurrences(of: #"\s*(\||｜|#).*$"#, with: "", options: .regularExpression)
         title = title.replacingOccurrences(of: #"\s*(ft\.|feat\.).*$"#, with: "", options: [.regularExpression, .caseInsensitive])
@@ -254,14 +372,20 @@ enum TitleCleaner {
             .replacingOccurrences(of: "Official", with: "", options: .caseInsensitive)
             .trimmingCharacters(in: .whitespaces)
 
-        // "Ca sĩ - Tên bài" là kiểu tên video phổ biến nhất
-        let isYouTubeVideo = url.contains("youtube.com/watch")
+        // YouTube và SoundCloud hay đặt tên "Ca sĩ - Tên bài"
+        let isYouTubeVideo = url.contains("youtube.com/watch") || url.contains("soundcloud.com")
         if let r = title.range(of: " - ") ?? title.range(of: " – ") {
             let left = String(title[..<r.lowerBound])
             // Tách khi là video YouTube, hoặc phần trước dấu gạch chính là tên ca sĩ
             // ("Bruno Mars - I Just Might" từ YouTube Music/Shorts)
-            let leftIsArtist = !artist.isEmpty && left.range(of: artist, options: .caseInsensitive) != nil
-            if isYouTubeVideo || leftIsArtist {
+            let right = String(title[r.upperBound...])
+            let leftIsArtist = !artist.isEmpty && Match.artist(artist, left)
+            // Video Việt hay đặt "TÊN BÀI - CA SĨ": nếu tên kênh nằm ở vế phải thì vế trái là tên bài
+            let rightIsArtist = !artist.isEmpty && Match.artist(artist, right)
+            if rightIsArtist && !leftIsArtist {
+                artist = right
+                title = left
+            } else if isYouTubeVideo || leftIsArtist {
                 artist = left
                 title = String(title[r.upperBound...])
             }

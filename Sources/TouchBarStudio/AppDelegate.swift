@@ -38,6 +38,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &bag)
 
         if CommandLine.arguments.contains("--preview") { showPreview() }
+
+        // Lối gửi lệnh để kiểm thử tự động, đi đúng đường code như khi chạm Touch Bar:
+        // gửi thông báo "com.nguyenvanhieu.TouchBarStudio.test" với object playPause/next/previous
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.nguyenvanhieu.TouchBarStudio.test"), object: nil, queue: .main
+        ) { [weak self] n in
+            let cmd = n.object as? String
+            MainActor.assumeIsolated {
+                switch cmd {
+                case "playPause": self?.tapDisc()
+                case "next": self?.np.send(.next)
+                case "previous": self?.np.send(.previous)
+                default: break
+                }
+            }
+        }
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -51,10 +67,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .frame(width: Bar.width * scale, height: Bar.height * scale, alignment: .topLeading)
         let v = TouchHostingView(rootView: AnyView(root))
         v.scale = scale
-        v.onEsc = { [weak self] in
-            self?.ui.pressEscVisual()
-            Self.pressEsc()
-        }
         v.onHide = { [weak self] in
             self?.userHidden = true
             self?.presenter.dismiss()
@@ -79,26 +91,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return v
     }
 
-    /// Gửi phím esc thật cho app đang mở. Cần quyền Trợ năng (Accessibility).
-    private static func pressEsc() {
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        let trusted = AXIsProcessTrustedWithOptions(opts)
-        // Gửi phím giả là quyền riêng (PostEvent), có thể chưa được cấp dù đã có Trợ năng
-        var canPost = CGPreflightPostEventAccess()
-        if !canPost { canPost = CGRequestPostEventAccess() }
-        Log.write("esc: trusted=\(trusted) canPost=\(canPost) frontmost=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-")")
-        guard canPost else { return }
-
-        // Nguồn sự kiện giống bàn phím thật, nhấn và nhả cách nhau một chút
-        let src = CGEventSource(stateID: .hidSystemState)
-        let down = CGEvent(keyboardEventSource: src, virtualKey: 53, keyDown: true)
-        let up = CGEvent(keyboardEventSource: src, virtualKey: 53, keyDown: false)
-        down?.flags = []
-        up?.flags = []
-        down?.post(tap: .cghidEventTap)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { up?.post(tap: .cghidEventTap) }
-    }
-
     private func tapDisc() {
         np.send(.playPause)
         ui.flash(np.isPlaying ? "play.fill" : "pause.fill")
@@ -107,13 +99,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Khi nào hiện trên Touch Bar
 
     private func updatePresentation() {
+        writeDebugState()
         if np.title != lastTitle { lastTitle = np.title; userHidden = false }
         // Hiện khi đang phát, hoặc vừa dừng chưa quá 30 giây
         let recent = Date().timeIntervalSince(np.lastPlayingDate) < 30
         let want = np.hasTrack && (np.isPlaying || recent) && !userHidden
         if want && !presenter.isPresented { presenter.present() }
         if !want && presenter.isPresented { presenter.dismiss() }
+        let active = presenter.isPresented || previewWindow?.isVisible == true
+        if ui.active != active { ui.active = active }
         refreshMenu()
+    }
+
+    private func writeDebugState() {
+        var s = np.debugState()
+        s["presented"] = presenter.isPresented
+        s["time"] = Date().timeIntervalSince1970
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let d = try? JSONSerialization.data(withJSONObject: s, options: [.sortedKeys]) {
+            try? d.write(to: dir.appendingPathComponent("state.json"))
+        }
     }
 
     private func toggleFromTray() {
@@ -135,6 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         showItem.target = self
         menu.addItem(showItem)
+        sourceItem.submenu = NSMenu()
+        menu.addItem(sourceItem)
         let preview = NSMenuItem(title: "Mở cửa sổ xem trước", action: #selector(showPreview), keyEquivalent: "p")
         preview.target = self
         menu.addItem(preview)
@@ -155,6 +163,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             infoItem.title = "Chưa phát nhạc"
         }
+        refreshSourceMenu()
+    }
+
+    // MARK: Chọn nguồn phát (khi nhiều nguồn cùng phát)
+
+    private let sourceItem = NSMenuItem(title: "Nguồn phát", action: nil, keyEquivalent: "")
+
+    private func refreshSourceMenu() {
+        guard let sub = sourceItem.submenu else { return }
+        sub.removeAllItems()
+        let auto = NSMenuItem(title: "Tự chọn (nguồn bật gần nhất)", action: #selector(pickSource(_:)), keyEquivalent: "")
+        auto.target = self
+        auto.state = np.pinnedKey == nil ? .on : .off
+        sub.addItem(auto)
+        sub.addItem(.separator())
+        if np.playingSources.isEmpty {
+            let none = NSMenuItem(title: "Không có nguồn nào đang phát", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            sub.addItem(none)
+        }
+        for s in np.playingSources {
+            let item = NSMenuItem(title: s.label, action: #selector(pickSource(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = s.key
+            item.state = np.pinnedKey == s.key ? .on : .off
+            sub.addItem(item)
+        }
+        sourceItem.title = np.playingSources.count > 1 ? "Nguồn phát (\(np.playingSources.count) đang phát)" : "Nguồn phát"
+    }
+
+    @objc private func pickSource(_ sender: NSMenuItem) {
+        np.pin(sender.representedObject as? String)
+        refreshSourceMenu()
     }
 
     @objc private func toggleShow() { toggleFromTray() }
@@ -184,7 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         2. Lần đầu app hỏi quyền điều khiển Chrome/Safari/Music/Spotify: bấm OK.
         3. Thanh đo âm cần quyền ghi âm thanh hệ thống: System Settings → Privacy & Security → Screen & System Audio Recording.
 
-        Thao tác trên vùng nhạc (esc, đĩa, lời): chạm để dừng/phát, chạm 2 lần hoặc vuốt sang trái để sang bài, vuốt sang phải để về bài trước. Kéo ngang trên đồng hồ để chỉnh lệch lời.
+        Thao tác trên vùng nhạc (đĩa, lời): chạm để dừng/phát, chạm 2 lần hoặc vuốt sang trái để sang bài, vuốt sang phải để về bài trước. Kéo ngang trên đồng hồ để chỉnh lệch lời.
         """
         NSApp.activate(ignoringOtherApps: true)
         a.runModal()

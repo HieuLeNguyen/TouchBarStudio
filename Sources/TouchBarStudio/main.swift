@@ -11,6 +11,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--test-lyrics"), CommandLine.ar
         sem.signal()
     }
     sem.wait()
+    usleep(300_000) // chờ ghi xong log
     exit(0)
 }
 
