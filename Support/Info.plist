@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.nguyenvanhieu.TouchBarStudio</string>
+    <key>CFBundleName</key>
+    <string>TouchBar Studio</string>
+    <key>CFBundleDisplayName</key>
+    <string>TouchBar Studio</string>
+    <key>CFBundleExecutable</key>
+    <string>TouchBarStudio</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>15.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>TouchBar Studio đọc bài đang phát trong Chrome, Safari, Music và Spotify để hiện lời bài hát.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>TouchBar Studio đọc mức âm thanh đang phát để vẽ thanh đo âm trên Touch Bar.</string>
+</dict>
+</plist>
