@@ -75,7 +75,8 @@ final class MediaLayerView: NSView {
     private var endObserver: NSObjectProtocol?
     private var playing = false
     private var mediaSize = CGSize.zero
-    var crop = Crop() { didSet { if crop != oldValue { applyCrop() } } }
+    private var isImage = false
+    var crop = Crop() { didSet { if crop != oldValue { isImage ? renderImage() : applyCrop() } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -88,7 +89,7 @@ final class MediaLayerView: NSView {
 
     override func layout() {
         super.layout()
-        applyCrop()
+        if isImage { renderImage() } else { applyCrop() }
     }
 
     /// Đặt vùng cắt. `contentsRect` của lớp trên macOS tính từ góc dưới trái nên lật trục dọc.
@@ -105,11 +106,44 @@ final class MediaLayerView: NSView {
         guard u != url else { return }
         stop()
         url = u
-        guard let src = CGImageSourceCreateWithURL(u as CFURL, nil),
-              let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return }
-        mediaSize = CGSize(width: img.width, height: img.height)
-        layer?.contents = img
-        applyCrop()
+        isImage = true
+        renderImage()
+    }
+
+    // Ảnh tĩnh: cắt sẵn đúng vùng chọn ở đúng cỡ điểm ảnh của thanh (~0,5 MB) thay vì giữ cả ảnh gốc
+    // trong bộ nhớ / GPU. Làm ở luồng nền; khi đang kéo chỉnh vùng cắt chỉ làm yêu cầu mới nhất.
+    private static let imageQueue = DispatchQueue(label: "backdrop-image", qos: .userInitiated)
+    private var rendered: (url: URL, crop: Crop, px: CGSize)?
+    private var rendering = false
+    private var wantsRender = false
+
+    private func renderImage() {
+        guard isImage, let u = url else { return }
+        let bar = bounds.size == .zero ? CGSize(width: Bar.width, height: Bar.height) : bounds.size
+        let scale = window?.backingScaleFactor ?? 2
+        let px = CGSize(width: (bar.width * scale).rounded(), height: (bar.height * scale).rounded())
+        if let r = rendered, r.url == u, r.crop == crop, r.px == px { return }
+        guard !rendering else { wantsRender = true; return }
+        rendering = true
+        let crop = self.crop
+        Self.imageQueue.async { [weak self] in
+            let img = ImageLoad.cropped(u, crop: crop, pixels: px)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.rendering = false
+                    if self.url == u, self.isImage {
+                        self.rendered = (u, crop, px)
+                        CATransaction.begin()
+                        CATransaction.setDisableActions(true)
+                        self.layer?.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+                        self.layer?.contents = img
+                        CATransaction.commit()
+                    }
+                    if self.wantsRender { self.wantsRender = false; self.renderImage() }
+                }
+            }
+        }
     }
 
     func loadVideo(_ u: URL) {
@@ -194,6 +228,8 @@ final class MediaLayerView: NSView {
         if let o = endObserver { NotificationCenter.default.removeObserver(o) }
         endObserver = nil
         url = nil
+        isImage = false
+        rendered = nil
         layer?.contents = nil
     }
 }
@@ -255,10 +291,23 @@ final class CarouselLayerView: NSView {
 
         let tile = Carousel.tileWidth(count: items.count, barWidth: size.width)
         let tileSize = CGSize(width: tile, height: size.height)
-        let imgs = zip(items, crops).map { CarouselCache.image($0, tile: tileSize, crop: $1) }
-        let loop = CGFloat(items.count) * tile
+        // Giải mã ảnh ở luồng nền (mỗi ảnh vài chục ms), xong mới dựng dải trên luồng chính
+        let items = self.items, crops = self.crops
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let imgs = CarouselCache.images(items, crops: crops, tile: tileSize)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.builtFor?.key == key, self.builtFor?.size == size else { return }
+                    self.build(imgs, tile: tile, size: size)
+                }
+            }
+        }
+    }
+
+    private func build(_ imgs: [CGImage?], tile: CGFloat, size: CGSize) {
+        let loop = CGFloat(imgs.count) * tile
         // Đủ ô để phủ cả thanh khi dải đã dời hết một vòng
-        let total = items.count + Int(ceil(size.width / tile)) + 1
+        let total = imgs.count + Int(ceil(size.width / tile)) + 1
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -312,28 +361,22 @@ final class CarouselLayerView: NSView {
 /// Ảnh băng chuyền đã cắt sẵn theo vùng chọn và cỡ ô (cắt một lần, vẽ lại mỗi khung).
 enum CarouselCache {
     nonisolated(unsafe) private static var cache: [String: CGImage] = [:]
+    private static let lock = NSLock()
 
-    static func image(_ b: Backdrop, tile: CGSize, crop: Crop) -> CGImage? {
+    static func images(_ items: [Backdrop], crops: [Crop], tile: CGSize) -> [CGImage?] {
+        lock.lock(); defer { lock.unlock() }
+        return zip(items, crops).map { image($0, tile: tile, crop: $1) }
+    }
+
+    private static func image(_ b: Backdrop, tile: CGSize, crop: Crop) -> CGImage? {
         let key = "\(b.id)|\(Int(tile.width))|\(crop.array)"
         if let c = cache[key] { return c }
-        guard let src = CGImageSourceCreateWithURL(b.url as CFURL, nil),
-              let full = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                                                      kCGImageSourceThumbnailMaxPixelSize: 3000,
-                                                                      kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
-        let r = Crop.rect(media: CGSize(width: full.width, height: full.height), bar: tile, crop: crop)
-        let px = CGRect(x: r.minX * CGFloat(full.width), y: r.minY * CGFloat(full.height),
-                        width: r.width * CGFloat(full.width), height: r.height * CGFloat(full.height)).integral
-        guard let cut = full.cropping(to: px) else { return nil }
-        // Thu về đúng cỡ ô ở 2x cho nhẹ khi vẽ liên tục
-        let w = Int(tile.width * 2), h = Int(tile.height * 2)
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return cut }
-        ctx.interpolationQuality = .high
-        ctx.draw(cut, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // Chỉ giải mã đủ nét cho đúng vùng cắt ở cỡ ô 2x (không giải mã ảnh gốc 3000 px)
+        let img = ImageLoad.cropped(b.url, crop: crop, pixels: CGSize(width: (tile.width * 2).rounded(), height: (tile.height * 2).rounded()))
         // Bỏ bản cũ của ảnh này (vùng cắt / cỡ ô cũ) để bộ nhớ không phình
         cache = cache.filter { !$0.key.hasPrefix(b.id + "|") }
-        cache[key] = ctx.makeImage()
-        return cache[key]
+        cache[key] = img
+        return img
     }
 }
 
@@ -389,7 +432,7 @@ struct BeatPulse: View {
     @ObservedObject var ui: BarUI
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !ui.active)) { _ in
+        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { _ in
             let bass = meter.levels().map { Double($0[0] + $0[1]) / 2 } ?? 0
             LinearGradient(colors: [Color(red: 1, green: 0.5, blue: 0.35).opacity(0), Color(red: 1, green: 0.55, blue: 0.4).opacity(bass * 0.35)],
                            startPoint: .top, endPoint: .bottom)

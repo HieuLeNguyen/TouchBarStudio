@@ -563,6 +563,36 @@ let strToks = Highlighter.tokens(#"print("a \"b\" c")"#, .swift)
 check("chuỗi có dấu nháy thoát", strToks.contains { $0.0 == #""a \"b\" c""# && $0.1 == CodeColor.string })
 check("dòng trống", Highlighter.tokens("", .swift).isEmpty)
 
+// MARK: - Hiệu năng
+
+section("Hiệu năng ảnh và chữ")
+do {
+    // Ảnh lớn 4000×3000: kết quả phải đúng cỡ thanh, không giữ ảnh gốc
+    let big = CGContext(data: nil, width: 4000, height: 3000, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    big.setFillColor(NSColor.red.cgColor); big.fill(CGRect(x: 0, y: 0, width: 4000, height: 3000))
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("tbs-big-\(getpid()).png")
+    try! NSBitmapImageRep(cgImage: big.makeImage()!).representation(using: .png, properties: [:])!.write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    check("đọc cỡ ảnh không cần giải mã", ImageLoad.pixelSize(url) == CGSize(width: 4000, height: 3000))
+    let bar = ImageLoad.cropped(url, crop: Crop(), pixels: CGSize(width: 2008, height: 60))
+    check("ảnh nền cắt sẵn đúng cỡ thanh 2008×60", bar?.width == 2008 && bar?.height == 60)
+    let zoomed = ImageLoad.cropped(url, crop: Crop(x: 0.9, y: 0.1, zoom: 3), pixels: CGSize(width: 2008, height: 60))
+    check("phóng to, lệch góc vẫn đúng cỡ", zoomed?.width == 2008 && zoomed?.height == 60)
+    let thumb = ImageLoad.thumbnail(url, maxPixel: 720)
+    check("ảnh xem trước thu nhỏ còn 720 px", thumb.map { max($0.width, $0.height) == 720 } ?? false)
+    check("ảnh hỏng trả về nil", ImageLoad.cropped(URL(fileURLWithPath: "/nonexistent.png"), crop: Crop(), pixels: CGSize(width: 10, height: 10)) == nil)
+}
+let e1 = TextCache.entry("Claude đang suy nghĩ", BarFont(size: 14, weight: .semibold), .white)
+let e2 = TextCache.entry("Claude đang suy nghĩ", BarFont(size: 14, weight: .semibold), .white)
+let e3 = TextCache.entry("Claude đang suy nghĩ...", BarFont(size: 14, weight: .semibold), .white)
+check("chữ đệm có độ rộng", e1.size.width > 50 && e1.size.height > 10)
+check("cùng chữ dùng lại bản đệm", e1.size == e2.size)
+check("thêm dấu chấm thì rộng hơn", e3.size.width > e1.size.width)
+check("số đều nhau: 11:11 rộng bằng 00:00",
+      TextCache.entry("11:11", BarFont(size: 19, weight: .semibold, design: .rounded, monoDigits: true), .white).size.width
+      == TextCache.entry("00:00", BarFont(size: 19, weight: .semibold, design: .rounded, monoDigits: true), .white).size.width)
+
 // MARK: - Bảo mật
 
 section("Bảo mật")

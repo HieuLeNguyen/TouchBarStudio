@@ -38,7 +38,8 @@ struct ClockLane: View {
     }()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { ctx in
+        // Vạch giây sáng dần cần ~15 khung/giây; tắt vạch giây thì chỉ cần vẽ 2 lần/giây
+        TimelineView(.animation(minimumInterval: Settings.shared.clockSeconds ? 1 / 15 : 1 / 2, paused: !ui.active)) { ctx in
             // Vẽ cả giờ và ngày trong Canvas: trên Touch Bar thật, Text bị đo hẹp lại và cắt thành "08:…"
             Canvas { g, size in draw(g, size, ctx.date) }
                 .padding(.trailing, 6)
@@ -51,18 +52,13 @@ struct ClockLane: View {
         let c = Calendar.current.dateComponents([.hour, .minute, .second, .nanosecond], from: d)
         let sec = Double(c.second ?? 0) + Double(c.nanosecond ?? 0) / 1e9
         let midY = (size.height / 2).rounded()
-        let limit = CGSize(width: CGFloat.infinity, height: size.height)
 
-        let time = g.resolve(Text(String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0))
-            .font(.system(size: 19, weight: .semibold, design: .rounded)).monospacedDigit()
-            .foregroundColor(.white))
-        g.draw(time, at: CGPoint(x: Bar.textInset, y: midY), anchor: .leading)
-        var x = Bar.textInset + time.measure(in: limit).width.rounded() + 14
+        let time = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        var x = Bar.textInset + g.drawText(time, BarFont(size: 19, weight: .semibold, design: .rounded, monoDigits: true), .white,
+                                          at: CGPoint(x: Bar.textInset, y: midY)).rounded() + 14
 
-        let day = g.resolve(Text(Self.dayFormat.string(from: d).capitalized(with: Locale(identifier: "vi_VN")))
-            .font(.system(size: 13, weight: .medium)).foregroundColor(Bar.subtle))
-        g.draw(day, at: CGPoint(x: x, y: midY), anchor: .leading)
-        x += day.measure(in: limit).width.rounded() + 14
+        let day = Self.dayFormat.string(from: d).capitalized(with: Locale(identifier: "vi_VN"))
+        x += g.drawText(day, BarFont(size: 13, weight: .medium), Bar.subtle, at: CGPoint(x: x, y: midY)).rounded() + 14
 
         // Vạch giây: 60 chấm nhỏ, chấm đang tới sáng dần
         guard Settings.shared.clockSeconds, size.width - x > 120 else { return }

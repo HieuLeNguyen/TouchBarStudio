@@ -35,8 +35,12 @@ final class AudioMeter {
         return bands
     }
 
+    private var lastAttempt = Date.distantPast
+
     func start() {
-        guard !isRunning else { return }
+        // Lỗi (chưa cấp quyền ghi âm hệ thống...) thì 15 giây sau mới thử lại, khỏi tạo thiết bị liên tục
+        guard !isRunning, Date().timeIntervalSince(lastAttempt) > 15 else { return }
+        lastAttempt = Date()
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         desc.uuid = UUID()
         desc.muteBehavior = .unmuted
@@ -63,6 +67,7 @@ final class AudioMeter {
         }
         guard status == noErr, AudioDeviceStart(aggregateID, procID) == noErr else { stop(); return }
         isRunning = true
+        lastAttempt = .distantPast
     }
 
     func stop() {

@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 /// Vùng cắt của ảnh/video nền trên ảnh gốc: tâm (0...1, tính từ góc trên trái) và độ phóng.
 struct Crop: Equatable {
@@ -23,6 +24,49 @@ struct Crop: Equatable {
         let cx = min(max(CGFloat(crop.x), w / 2), 1 - w / 2)
         let cy = min(max(CGFloat(crop.y), h / 2), 1 - h / 2)
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
+    }
+}
+
+/// Đọc ảnh tiết kiệm: chỉ giải mã ở cỡ cần dùng (ImageIO thu nhỏ ngay lúc giải mã),
+/// thay vì giải mã nguyên ảnh gốc (ảnh iPhone 12 MP ≈ 48 MB RAM) rồi mới thu nhỏ.
+enum ImageLoad {
+    /// Cỡ điểm ảnh đã xoay theo EXIF (ảnh dọc chụp từ iPhone).
+    static func pixelSize(_ url: URL) -> CGSize? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        let o = p[kCGImagePropertyOrientation] as? Int ?? 1
+        return o >= 5 ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+    }
+
+    /// Ảnh có cạnh dài nhất không quá `maxPixel` (không phóng to ảnh nhỏ), đã xoay đúng chiều.
+    static func thumbnail(_ url: URL, maxPixel: Int) -> CGImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixel),
+                                                            kCGImageSourceCreateThumbnailWithTransform: true,
+                                                            kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    }
+
+    /// Đúng vùng cắt của ảnh, đúng cỡ `pixels`: chỉ giải mã đủ nét cho vùng đó rồi vẽ vào ảnh nhỏ.
+    /// Kết quả cho thanh 2008×60 chỉ ~0,5 MB dù ảnh gốc lớn cỡ nào.
+    static func cropped(_ url: URL, crop: Crop, pixels: CGSize) -> CGImage? {
+        guard pixels.width >= 1, pixels.height >= 1, let full = pixelSize(url), full.width > 0 else { return nil }
+        let r = Crop.rect(media: full, bar: pixels, crop: crop)
+        // Vùng cắt rộng r.width của ảnh gốc phải đủ `pixels.width` điểm ảnh
+        let f = min(1, pixels.width / max(1, r.width * full.width))
+        let longSide = max(full.width, full.height)
+        guard let img = thumbnail(url, maxPixel: Int((longSide * f).rounded(.up)) + 2) else { return nil }
+        let W = CGFloat(img.width), H = CGFloat(img.height)
+        let px = CGRect(x: r.minX * W, y: r.minY * H, width: r.width * W, height: r.height * H).integral
+            .intersection(CGRect(x: 0, y: 0, width: W, height: H))
+        guard let cut = img.cropping(to: px) else { return nil }
+        let w = Int(pixels.width.rounded()), h = Int(pixels.height.rounded())
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(cut, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
     }
 }
 

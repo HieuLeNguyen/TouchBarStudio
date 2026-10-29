@@ -14,7 +14,9 @@ struct ClaudeLane: View {
     private static let spinner = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { ctx in
+        // Đang trả lời / vừa xong thì chạy 30 khung; ngồi chờ chỉ thở và chớp mắt nên 12 khung là đủ
+        let busy = claude.state == .thinking || claude.state == .done
+        TimelineView(.animation(minimumInterval: busy ? Bar.frame : 1 / 12, paused: !ui.active)) { ctx in
             Canvas { g, size in draw(g, size, ctx.date) }
         }
     }
@@ -25,13 +27,11 @@ struct ClaudeLane: View {
         g.readable()
         let t = now.timeIntervalSinceReferenceDate
         let midY = (size.height / 2).rounded()
-        let limit = CGSize(width: CGFloat.infinity, height: size.height)
 
         // Bên trái: biểu tượng xoay + trạng thái
         let thinking = claude.state == .thinking, done = claude.state == .done
         let icon = thinking ? Self.spinner[Int(t * 8) % Self.spinner.count] : (done ? "✻" : "✻")
-        let iconText = g.resolve(Text(icon).font(.system(size: 17, weight: .bold)).foregroundColor(thinking || done ? Mochi.orange : Bar.subtle))
-        g.draw(iconText, at: CGPoint(x: 10, y: midY), anchor: .center)
+        g.drawText(icon, BarFont(size: 17, weight: .bold), thinking || done ? Mochi.orange : Bar.subtle, at: CGPoint(x: 10, y: midY), anchor: .center)
         var x: CGFloat = 26
 
         let elapsed = Self.fmt(claude.elapsed(at: now))
@@ -40,14 +40,11 @@ struct ClaudeLane: View {
             if done { return ("Xong rồi!", elapsed) }
             return claude.running ? ("Claude đang chờ câu hỏi", "") : ("Mở Claude và gửi câu hỏi", "")
         }()
-        let mainText = g.resolve(Text(main).font(.system(size: 14, weight: .semibold)).foregroundColor(.white))
-        g.draw(mainText, at: CGPoint(x: x, y: midY), anchor: .leading)
+        let mainW = g.drawText(main, BarFont(size: 14, weight: .semibold), .white, at: CGPoint(x: x, y: midY))
         // Chừa chỗ cố định cho dấu chấm chạy để chữ phía sau không nhảy
-        x += max(mainText.measure(in: limit).width, thinking ? 170 : 0).rounded() + 10
+        x += max(mainW, thinking ? 170 : 0).rounded() + 10
         if !detail.isEmpty {
-            let d = g.resolve(Text(detail).font(.system(size: 13, weight: .medium, design: .monospaced)).foregroundColor(Bar.subtle))
-            g.draw(d, at: CGPoint(x: x, y: midY), anchor: .leading)
-            x += d.measure(in: limit).width.rounded() + 16
+            x += g.drawText(detail, BarFont(size: 13, weight: .medium, design: .mono), Bar.subtle, at: CGPoint(x: x, y: midY)).rounded() + 16
         }
 
         // Bên phải: sân chạy của Mochi
@@ -69,9 +66,9 @@ struct ClaudeLane: View {
             }
             for k in 1...5 {
                 let (tx, _) = pos(t - Double(k) * 0.11)
-                let spark = g.resolve(Text("✻").font(.system(size: 9 - CGFloat(k), weight: .bold))
-                    .foregroundColor(Mochi.orange.opacity(0.9 - Double(k) * 0.16)))
-                g.draw(spark, at: CGPoint(x: tx + w / 2, y: midY + CGFloat(sin(t * 9 + Double(k))) * 4), anchor: .center)
+                // Vẽ hình sao bằng đường nét thay vì dựng chữ mỗi khung: nhẹ hơn nhiều cho CPU
+                let c = CGPoint(x: tx + w / 2, y: midY + CGFloat(sin(t * 9 + Double(k))) * 4)
+                g.fill(Self.star(at: c, radius: (9 - CGFloat(k)) / 2, points: 6), with: .color(Mochi.orange.opacity(0.9 - Double(k) * 0.16)))
             }
             let (mx, back) = pos(t)
             let step = Int(t * 7) % 2 == 0
@@ -87,8 +84,8 @@ struct ClaudeLane: View {
                 let r = CGFloat(min(1, since / 0.9)) * 22
                 let op = max(0, 1 - since / 1.6)
                 let c: Color = [Mochi.orange, .white, Color(red: 1, green: 0.85, blue: 0.4)][i % 3]
-                let s = g.resolve(Text("✦").font(.system(size: 8, weight: .bold)).foregroundColor(c.opacity(op)))
-                g.draw(s, at: CGPoint(x: cx + w / 2 + CGFloat(cos(a)) * r, y: midY + CGFloat(sin(a)) * r * 0.5), anchor: .center)
+                let p = CGPoint(x: cx + w / 2 + CGFloat(cos(a)) * r, y: midY + CGFloat(sin(a)) * r * 0.5)
+                g.fill(Self.star(at: p, radius: 4, points: 4), with: .color(c.opacity(op)))
             }
             MascotRenderer.draw(base, id: mascot, at: CGPoint(x: cx.rounded(), y: groundY - hop.rounded()), px: px, pose: .happy, blink: false, flip: false)
         } else {
@@ -97,6 +94,19 @@ struct ClaudeLane: View {
             let hop = phase < 0.4 ? CGFloat(sin(phase / 0.4 * .pi)) * 4 : 0
             MascotRenderer.draw(base, id: mascot, at: CGPoint(x: left.rounded(), y: groundY - hop.rounded()), px: px, pose: .stand, blink: blink, flip: false)
         }
+    }
+
+    /// Ngôi sao `points` cánh nhọn (giống ✻ / ✦), tâm `c`.
+    static func star(at c: CGPoint, radius r: CGFloat, points n: Int) -> Path {
+        var p = Path()
+        for i in 0..<(n * 2) {
+            let a = Double(i) / Double(n * 2) * 2 * .pi - .pi / 2
+            let rr = i % 2 == 0 ? r : r * 0.32
+            let pt = CGPoint(x: c.x + CGFloat(cos(a)) * rr, y: c.y + CGFloat(sin(a)) * rr)
+            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+        }
+        p.closeSubpath()
+        return p
     }
 
     static func fmt(_ s: TimeInterval) -> String {

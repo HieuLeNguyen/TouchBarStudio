@@ -37,7 +37,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         registerHotKey()
         if CommandLine.arguments.contains("--demo") { np.startDemo() } else { np.start() }
-        meter.start()
         code.start()
         claude.start()
         // Đổi giai đoạn tập trung / nghỉ: hiện chế độ Tập trung và báo tên giai đoạn
@@ -56,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &bag)
 
         // Mỗi giây quyết định có chiếm Touch Bar hay không
-        Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+        Timer.publish(every: 1, tolerance: 0.2, on: .main, in: .common).autoconnect()
             .sink { [weak self] _ in self?.updatePresentation() }
             .store(in: &bag)
 
@@ -161,14 +160,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !want && presenter.isPresented { presenter.dismiss() }
         let active = presenter.isPresented || previewWindow?.isVisible == true || settingsWindow?.isVisible == true
         if ui.active != active { ui.active = active }
-        refreshMenu()
+        // Bộ đo âm chỉ chạy khi thanh đang hiện, đang phát nhạc và có chỗ dùng (thanh đo / nhịp nền):
+        // để chạy luôn thì phần cứng âm thanh không bao giờ được nghỉ, tốn pin
+        let s = Settings.shared
+        let wantMeter = active && np.isPlaying && (s.showMeter || s.beatPulse)
+        if wantMeter && !meter.isRunning { meter.start() } else if !wantMeter && meter.isRunning { meter.stop() }
+        // Menu chỉ cần đúng khi đang mở: không dựng lại các menu con mỗi giây
+        if menuOpen { refreshMenu() }
     }
+
+    private var lastDebugSig = "", lastDebugWrite = Date.distantPast
+    fileprivate var menuOpen = false
 
     private func writeDebugState() {
         var s = np.debugState()
         s["presented"] = presenter.isPresented
         s["mode"] = ui.mode.rawValue
         s["claude"] = "\(claude.state)"
+        // Ghi đĩa chỉ khi trạng thái đổi (hoặc 10 giây một lần), không ghi mỗi giây: đỡ đánh thức ổ đĩa
+        var bare = s
+        bare["position"] = nil
+        let sig = (try? JSONSerialization.data(withJSONObject: bare, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        if sig == lastDebugSig && Date().timeIntervalSince(lastDebugWrite) < 10 { return }
+        lastDebugSig = sig; lastDebugWrite = Date()
         s["time"] = Date().timeIntervalSince1970
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -311,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(help)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Thoát TouchBar Studio", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.delegate = self
         statusItem.menu = menu
         refreshMenu()
     }
@@ -495,5 +510,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         """
         NSApp.activate(ignoringOtherApps: true)
         a.runModal()
+    }
+}
+
+// Cập nhật menu trạng thái khi mở ra (thay vì dựng lại mỗi giây)
+extension AppDelegate: NSMenuDelegate {
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu === statusItem.menu else { return }
+        menuOpen = true
+        refreshMenu()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        if menu === statusItem.menu { menuOpen = false }
     }
 }

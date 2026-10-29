@@ -188,6 +188,7 @@ final class FocusTimer: ObservableObject {
                 }
             }
         }
+        t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -248,18 +249,14 @@ struct FocusLane: View {
         let iconT = g.resolve(Text(Image(systemName: icon)).font(.system(size: 13, weight: .semibold)).foregroundColor(color))
         g.draw(iconT, at: CGPoint(x: x + 8, y: midY), anchor: .center)
         x += 24
-        let label = g.resolve(Text(c.paused ? "Tạm dừng" : c.phase.title).font(.system(size: 13, weight: .semibold)).foregroundColor(Bar.subtle))
-        g.draw(label, at: CGPoint(x: x, y: midY), anchor: .leading)
-        x += max(70, label.measure(in: limit).width.rounded()) + 8
+        let labelW = g.drawText(c.paused ? "Tạm dừng" : c.phase.title, BarFont(size: 13, weight: .semibold), Bar.subtle, at: CGPoint(x: x, y: midY))
+        x += max(70, labelW.rounded()) + 8
 
         let left = Int(c.remaining(at: now).rounded(.up))
         // Đang dừng thì giờ nhấp nháy nhẹ
         let blink = c.paused && Int(now.timeIntervalSinceReferenceDate * 1.5) % 2 == 0
-        let time = g.resolve(Text(String(format: "%02d:%02d", left / 60, left % 60))
-            .font(.system(size: 19, weight: .semibold, design: .rounded)).monospacedDigit()
-            .foregroundColor(.white.opacity(blink ? 0.45 : 1)))
-        g.draw(time, at: CGPoint(x: x, y: midY), anchor: .leading)
-        x += time.measure(in: limit).width.rounded() + 16
+        x += g.drawText(String(format: "%02d:%02d", left / 60, left % 60), BarFont(size: 19, weight: .semibold, design: .rounded, monoDigits: true),
+                        .white.opacity(blink ? 0.45 : 1), at: CGPoint(x: x, y: midY)).rounded() + 16
 
         // Các lượt: chấm đặc = đã xong, viền = chưa
         let doneRounds = c.phase == .work ? c.round - 1 : c.round

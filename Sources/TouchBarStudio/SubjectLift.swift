@@ -16,10 +16,8 @@ enum SubjectLift {
 
     /// Ảnh chủ thể đã bỏ nền, cắt sát khung chủ thể.
     static func cutout(_ url: URL) throws -> CGImage {
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldAllowFloat: false] as CFDictionary) else {
-            throw Failure.unreadable
-        }
+        // Sticker / linh vật chỉ cao 60 px: 1600 px là thừa đủ cho Vision tách viền chính xác, nhanh và nhẹ hơn ảnh gốc
+        guard let img = ImageLoad.thumbnail(url, maxPixel: 1600) else { throw Failure.unreadable }
         return try cutout(img)
     }
 

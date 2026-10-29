@@ -75,11 +75,14 @@ final class ClaudeWatcher: ObservableObject {
     /// Thời gian CPU lần trước của từng tiến trình (giây), để tính % CPU giữa hai lần đo.
     nonisolated(unsafe) private var lastCPU: [pid_t: Double] = [:]
     nonisolated(unsafe) private var lastAt = Date()
+    nonisolated(unsafe) private var knownPIDs: [pid_t] = []
+    nonisolated(unsafe) private var scans = 0
 
     func start() {
         let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -110,10 +113,14 @@ final class ClaudeWatcher: ObservableObject {
         let dt = max(0.1, now.timeIntervalSince(lastAt))
         lastAt = now
         var total = 0.0, found = false, seen: [pid_t: Double] = [:]
-        for pid in Self.allPIDs() {
-            guard let path = Self.path(pid), Self.isClaude(path) else { continue }
+        // Quét mọi tiến trình (~vài trăm) mỗi 4 giây; giữa các lần chỉ đo các tiến trình Claude đã biết
+        scans += 1
+        if scans % 8 == 1 || knownPIDs.isEmpty && scans % 4 == 1 {
+            knownPIDs = Self.allPIDs().filter { Self.path($0).map(Self.isClaude) == true }
+        }
+        for pid in knownPIDs {
+            guard let t = Self.cpuSeconds(pid) else { continue }   // tiến trình đã thoát
             found = true
-            guard let t = Self.cpuSeconds(pid) else { continue }
             seen[pid] = t
             if let prev = lastCPU[pid] { total += max(0, t - prev) / dt * 100 }
         }

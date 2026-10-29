@@ -778,7 +778,7 @@ struct BackdropRow: View {
         guard let url else { return nil }
         // Nền có sẵn kèm ảnh xem trước cùng tên
         let jpg = url.deletingPathExtension().appendingPathExtension("jpg")
-        if url.pathExtension == "mp4", let img = NSImage(contentsOf: jpg) { return img }
+        if url.pathExtension == "mp4", let img = ImageLoad.thumbnail(jpg, maxPixel: 720) { return NSImage(cgImage: img, size: .zero) }
         if UTType(filenameExtension: url.pathExtension)?.conforms(to: .movie) == true {
             let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             gen.appliesPreferredTrackTransform = true
@@ -786,7 +786,8 @@ struct BackdropRow: View {
             guard let cg = try? await gen.image(at: CMTime(seconds: 1, preferredTimescale: 600)).image else { return nil }
             return NSImage(cgImage: cg, size: .zero)
         }
-        return NSImage(contentsOf: url)
+        // Ảnh xem trước nhỏ: không giải mã nguyên ảnh gốc
+        return ImageLoad.thumbnail(url, maxPixel: 720).map { NSImage(cgImage: $0, size: .zero) }
     }
 }
 

@@ -14,8 +14,9 @@ enum Bar {
     static var subtle: Color { Color(white: backdropOn ? 0.75 : 0.42) }
     /// 30 khung hình/giây: đủ mượt trên Touch Bar mà chỉ tốn nửa CPU so với 60.
     static let frame: Double = 1 / 30
-    /// Vùng chữ vẽ 60 hình/giây để chữ sáng dần và chữ trượt thật mượt.
-    static let textFrame: Double = 1 / 60
+    /// Vùng chữ cũng 30 hình/giây, cùng nhịp với các hoạt ảnh khác để cả thanh chỉ dựng lại 30 lần/giây
+    /// (60 hình/giây làm cả cây giao diện dựng lại gấp đôi). Mép tô sáng được làm mềm nên vẫn thấy mượt.
+    static let textFrame: Double = 1 / 30
     /// Khoảng chừa ở hai đầu vùng chữ để nét chữ tràn và bóng chữ không bị cắt.
     static let textInset: CGFloat = 3
     /// Độ bo góc của hình, theo đường cong viền kính Touch Bar.
@@ -180,9 +181,11 @@ struct VinylDisc: View {
     @ObservedObject var ui: BarUI
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { ctx in
+        // Dừng nhạc thì đĩa đứng yên: ngừng vẽ lại hẳn thay vì vẽ 30 khung/giây cùng một hình
+        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active || !np.isPlaying)) { ctx in
             ZStack {
-                Canvas { g, size in drawVinyl(g, size) }
+                // Mặt đĩa không đổi: vẽ một lần thành ảnh, mỗi khung chỉ xoay ảnh đó
+                VinylFace().drawingGroup()
                 ArtworkLabel(url: np.artworkURL)
                     .frame(width: Bar.disc * 0.36, height: Bar.disc * 0.36)
                 Circle().fill(Color.black).frame(width: 2, height: 2)
@@ -200,6 +203,12 @@ struct VinylDisc: View {
         .animation(.easeOut(duration: 0.2), value: ui.flashIcon)
         .animation(.easeOut(duration: 0.2), value: np.isPlaying)
     }
+
+}
+
+/// Mặt đĩa than (rãnh, vệt sáng). Không có dữ liệu thay đổi nên SwiftUI không vẽ lại.
+struct VinylFace: View {
+    var body: some View { Canvas { g, size in drawVinyl(g, size) } }
 
     private func drawVinyl(_ g: GraphicsContext, _ size: CGSize) {
         let r = size.width / 2, c = CGPoint(x: r, y: r)
@@ -363,10 +372,9 @@ struct LyricLineView: View {
         Canvas { g, size in
             var g = g
             g.readable()
-            let font = Font.system(size: 15, weight: .medium)
-            let dim = g.resolve(Text(text).font(font).foregroundColor(Bar.dim))
-            let lit = g.resolve(Text(text).font(font).foregroundColor(.white))
-            let w = dim.measure(in: CGSize(width: .infinity, height: size.height)).width
+            // Chữ lấy từ bộ đệm ảnh: mỗi câu chỉ dàn chữ một lần, không dàn lại 30 lần/giây
+            let font = BarFont(size: 15, weight: .medium)
+            let w = g.textWidth(text, font)
             // Chừa mép để chữ đầu câu (và bóng của nó) không bị cắt sát đĩa than
             let room = size.width - Bar.textInset * 2
             let overflow = max(0, w - room)
@@ -374,9 +382,19 @@ struct LyricLineView: View {
             // Làm tròn theo điểm ảnh Touch Bar (2x) để chữ không rung khi trượt
             let x = Bar.textInset - (shift * 2).rounded() / 2
             let origin = CGPoint(x: x, y: (size.height / 2).rounded())
-            g.draw(dim, at: origin, anchor: .leading)
-            g.clip(to: Path(CGRect(x: x, y: 0, width: w * fraction, height: size.height)))
-            g.draw(lit, at: origin, anchor: .leading)
+            g.drawText(text, font, Bar.dim, at: origin)
+            // Phần đã hát: mép tô sáng mềm (chuyển dần trong ~10 điểm) thay vì cắt thẳng,
+            // nên mỗi khung dịch vài điểm vẫn trông liền mạch
+            let edge = x + w * fraction, feather: CGFloat = 10
+            guard fraction > 0 else { return }
+            g.drawLayer { l in
+                l.clip(to: Path(CGRect(x: 0, y: 0, width: edge + feather / 2, height: size.height)))
+                l.drawText(text, font, .white, at: origin)
+                l.blendMode = .destinationIn
+                l.fill(Path(CGRect(x: edge - feather / 2, y: 0, width: feather, height: size.height)),
+                       with: .linearGradient(Gradient(colors: [.black, .clear]),
+                                             startPoint: CGPoint(x: edge - feather / 2, y: 0), endPoint: CGPoint(x: edge + feather / 2, y: 0)))
+            }
         }
         .frame(width: available, height: Bar.height)
     }
@@ -408,16 +426,16 @@ struct MarqueeText: View {
         Canvas { g, size in
             var g = g
             g.readable()
-            let t = g.resolve(Text(text).font(.system(size: 15, weight: .medium)).foregroundColor(.white))
-            let w = t.measure(in: CGSize(width: .infinity, height: size.height)).width
+            let font = BarFont(size: 15, weight: .medium)
+            let w = g.textWidth(text, font)
             let midY = (size.height / 2).rounded()
             let room = size.width - Bar.textInset * 2
             let shift = Marquee.shift(textWidth: w, available: room, time: date.timeIntervalSinceReferenceDate)
             // Làm tròn theo điểm ảnh Touch Bar (2x) để chữ không rung khi chạy
             let x = Bar.textInset - (shift * 2).rounded() / 2
-            g.draw(t, at: CGPoint(x: x, y: midY), anchor: .leading)
+            g.drawText(text, font, .white, at: CGPoint(x: x, y: midY))
             guard w > room else { return }
-            g.draw(t, at: CGPoint(x: x + w + Marquee.gap, y: midY), anchor: .leading)
+            g.drawText(text, font, .white, at: CGPoint(x: x + w + Marquee.gap, y: midY))
             // Tên dài: mép phải luôn mờ dần, mép trái mờ khi chữ đã chạy khỏi đầu
             g.blendMode = .destinationOut
             g.fill(Path(CGRect(x: size.width - 18, y: 0, width: 18, height: size.height)),
@@ -468,7 +486,7 @@ struct LevelMeter: View {
     @State private var shown = [CGFloat](repeating: 0, count: AudioMeter.bandCount)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !ui.active)) { ctx in
+        TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active || !np.isPlaying)) { ctx in
             let levels = current(ctx.date)
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<AudioMeter.bandCount, id: \.self) { i in

@@ -11,15 +11,20 @@ enum Script {
         p.standardInput = input
         p.standardOutput = output
         p.standardError = FileHandle.nullDevice
+        // Chờ tiến trình xong bằng tín hiệu thay vì vòng lặp ngủ 10 ms (đỡ đánh thức CPU 100 lần/giây)
+        let done = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in done.signal() }
         do { try p.run() } catch { return nil }
         input.fileHandleForWriting.write(source.data(using: .utf8)!)
         try? input.fileHandleForWriting.close()
 
-        let deadline = Date().addingTimeInterval(timeout)
-        while p.isRunning && Date() < deadline { usleep(10_000) }
-        if p.isRunning { p.terminate(); return nil }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Đọc kết quả song song để tiến trình không kẹt khi kết quả lớn hơn bộ đệm ống
+        final class Box: @unchecked Sendable { var data = Data() }
+        let box = Box(), read = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async { box.data = output.fileHandleForReading.readDataToEndOfFile(); read.signal() }
+        if done.wait(timeout: .now() + timeout) == .timedOut { p.terminate(); return nil }
+        read.wait()
+        return String(data: box.data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Đặt chuỗi vào trong dấu ngoặc kép của AppleScript.

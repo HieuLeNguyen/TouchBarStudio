@@ -40,9 +40,15 @@ final class CodeWatcher: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
+        timer?.tolerance = 0.03
     }
 
     private func tick() {
+        // Đã tắt chế độ Code thì không đọc trình soạn thảo (đỡ gọi Accessibility 8 lần/giây)
+        guard Settings.shared.isEnabled(.code) else {
+            if active { active = false }
+            return
+        }
         guard let app = NSWorkspace.shared.frontmostApplication,
               let bundle = app.bundleIdentifier, let name = Self.editors[bundle] else {
             if active { active = false }

@@ -70,15 +70,20 @@ final class NowPlaying: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
+        timer?.tolerance = 0.05
         poll()
     }
 
     /// Mỗi 0,5 giây đọc nhanh đúng tab đang phát (bắt kịp khi tua);
     /// cứ 2 giây, hoặc khi tab đó biến mất, mới quét lại mọi nguồn.
+    ///
+    /// Đỡ tốn pin: chưa có nguồn nào thì chỉ quét mỗi 2 giây; nguồn đang dừng thì đọc mỗi 1 giây.
     private func poll() {
         guard !polling else { return }
-        polling = true
         tick += 1
+        if source == nil && tick % 4 != 0 { return }
+        if source != nil && !isPlaying && tick % 2 != 0 { return }
+        polling = true
         let started = Date()
         let current = tick % 4 == 0 ? nil : source
         pollQueue.async {
