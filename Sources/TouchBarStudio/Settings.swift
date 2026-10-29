@@ -85,9 +85,41 @@ final class Settings: ObservableObject {
     /// Tắt nhanh nền (vẫn nhớ nền đã chọn).
     @Published var showBackground: Bool { didSet { d.set(showBackground, forKey: "showBackground"); updateBackdropFlag() } }
 
+    /// Nền riêng cho từng chế độ (tên chế độ → lựa chọn). Không có = theo nền chung;
+    /// "none" = không nền; "carousel" = băng chuyền ảnh; còn lại là id nền.
+    @Published var modeBackgrounds: [String: String] { didSet { d.set(modeBackgrounds, forKey: "modeBackgrounds"); updateBackdropFlag() } }
+    /// Chế độ đang hiện trên thanh (AppDelegate cập nhật) để biết dùng nền nào.
+    var activeMode: DisplayMode = .lyrics { didSet { if activeMode != oldValue { updateBackdropFlag() } } }
+
+    enum BackdropChoice: Equatable { case none, carousel, media(String) }
+
+    func modeBackground(_ m: DisplayMode) -> String { modeBackgrounds[m.rawValue] ?? "" }
+    func setModeBackground(_ v: String, for m: DisplayMode) { modeBackgrounds[m.rawValue] = v.isEmpty ? nil : v }
+
+    /// Nền thật sự hiện khi đang ở chế độ `mode`.
+    func backdrop(for mode: DisplayMode) -> BackdropChoice {
+        Self.resolveBackdrop(override: modeBackgrounds[mode.rawValue], showBackground: showBackground,
+                             background: background, backgroundMode: backgroundMode) { Backdrop.find($0) != nil }
+    }
+
+    /// Quy tắc chọn nền: công tắc "Hiện nền" tắt thì không nền; chế độ có nền riêng thì dùng nền đó
+    /// (nền riêng đã bị xoá thì quay về nền chung); không thì theo nền chung.
+    nonisolated static func resolveBackdrop(override: String?, showBackground: Bool, background: String,
+                                backgroundMode: BackgroundMode, exists: (String) -> Bool) -> BackdropChoice {
+        guard showBackground else { return .none }
+        let global: BackdropChoice = backgroundMode == .carousel ? .carousel
+            : (background.isEmpty || !exists(background) ? .none : .media(background))
+        switch override {
+        case nil, "": return global
+        case "none": return .none
+        case "carousel": return .carousel
+        case let id?: return exists(id) ? .media(id) : global
+        }
+    }
+
     /// Có nền ảnh/video đang hiện không (để chữ thêm bóng cho dễ đọc).
     private func updateBackdropFlag() {
-        Bar.backdropOn = showBackground && (!background.isEmpty || backgroundMode == .carousel)
+        Bar.backdropOn = backdrop(for: activeMode) != .none
     }
     /// Tắt nhanh chữ: chỉ còn nền, đĩa than, thanh đo âm.
     @Published var showText: Bool { didSet { d.set(showText, forKey: "showText") } }
@@ -116,6 +148,7 @@ final class Settings: ObservableObject {
         backgroundDim = d.object(forKey: "backgroundDim") as? Double ?? 0.45
         // Đọc được cả số lẫn chữ số (giá trị ghi bằng lệnh `defaults` là chữ)
         backgroundMode = BackgroundMode(rawValue: d.string(forKey: "backgroundMode") ?? "") ?? .single
+        modeBackgrounds = (d.dictionary(forKey: "modeBackgrounds") as? [String: String]) ?? [:]
         carouselSpeed = d.object(forKey: "carouselSpeed") as? Double ?? 24
         crops = (d.dictionary(forKey: "crops") ?? [:]).compactMapValues { v in
             (v as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue ?? Double("\($0)") }

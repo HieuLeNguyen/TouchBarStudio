@@ -43,7 +43,8 @@ final class BarUI: ObservableObject {
     /// Đang chỉnh lệch lời thì góc phải hiện độ lệch thay cho thời gian.
     @Published var showOffsetUntil = Date.distantPast
     /// Kiểu hiển thị đang dùng (do AppDelegate quyết định: tự động hoặc người dùng vuốt chọn).
-    @Published var mode: DisplayMode = .lyrics
+    /// Đổi chế độ thì báo Settings để nền riêng của chế độ và bóng chữ đúng ngay khung đầu.
+    @Published var mode: DisplayMode = .lyrics { didSet { Settings.shared.activeMode = mode } }
     /// Tên chế độ hiện thoáng qua sau khi vuốt đổi.
     @Published var toast: DisplayMode?
     /// Kiểm tra mép: viền xanh ở rìa ngoài cùng vùng vẽ được, để phân biệt viền phần cứng với khoảng chừa.

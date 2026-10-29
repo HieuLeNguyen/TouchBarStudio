@@ -563,6 +563,25 @@ let strToks = Highlighter.tokens(#"print("a \"b\" c")"#, .swift)
 check("chuỗi có dấu nháy thoát", strToks.contains { $0.0 == #""a \"b\" c""# && $0.1 == CodeColor.string })
 check("dòng trống", Highlighter.tokens("", .swift).isEmpty)
 
+// MARK: - Nền theo chế độ
+
+section("Nền theo từng chế độ")
+do {
+    let have: Set<String> = ["bundled:aurora", "/u/a.jpg"]
+    func pick(_ o: String?, show: Bool = true, bg: String = "bundled:aurora", mode: Settings.BackgroundMode = .single) -> Settings.BackdropChoice {
+        Settings.resolveBackdrop(override: o, showBackground: show, background: bg, backgroundMode: mode) { have.contains($0) }
+    }
+    check("không đặt riêng: theo nền chung", pick(nil) == .media("bundled:aurora") && pick("") == .media("bundled:aurora"))
+    check("nền chung là băng chuyền", pick(nil, mode: .carousel) == .carousel)
+    check("nền chung đen", pick(nil, bg: "") == .none)
+    check("chế độ tắt nền", pick("none") == .none && pick("none", mode: .carousel) == .none)
+    check("chế độ dùng nền riêng", pick("/u/a.jpg") == .media("/u/a.jpg"))
+    check("chế độ dùng băng chuyền dù nền chung là một ảnh", pick("carousel") == .carousel)
+    check("nền riêng đã xoá: quay về nền chung", pick("/u/deleted.jpg") == .media("bundled:aurora"))
+    check("nền chung đã xoá: đen", pick(nil, bg: "/u/gone.png") == .none)
+    check("công tắc Hiện nền tắt: mọi chế độ đen", pick("/u/a.jpg", show: false) == .none && pick("carousel", show: false) == .none)
+}
+
 // MARK: - Hiệu năng
 
 section("Hiệu năng ảnh và chữ")

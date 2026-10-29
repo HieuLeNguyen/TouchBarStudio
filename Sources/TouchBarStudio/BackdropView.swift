@@ -12,14 +12,20 @@ struct BarBackground: View {
     var body: some View {
         ZStack {
             Color.black
-            if !settings.showBackground {
-                // Đã tắt nền: chỉ nền đen
-            } else if settings.backgroundMode == .carousel, case let items = Backdrop.user.filter({ !$0.isVideo }), !items.isEmpty {
-                CarouselBackdrop(items: items, ui: ui)
-                Color.black.opacity(settings.backgroundDim)
-            } else if let b = Backdrop.find(settings.background) {
-                MediaBackdrop(url: b.url, isVideo: b.isVideo, crop: settings.crop(for: b.id), playing: ui.active)
-                Color.black.opacity(settings.backgroundDim)
+            // Mỗi chế độ có thể có nền riêng hoặc tắt nền; không thì theo nền chung
+            switch settings.backdrop(for: ui.mode) {
+            case .none:
+                EmptyView()
+            case .carousel:
+                if case let items = Backdrop.user.filter({ !$0.isVideo }), !items.isEmpty {
+                    CarouselBackdrop(items: items, ui: ui)
+                    Color.black.opacity(settings.backgroundDim)
+                }
+            case .media(let id):
+                if let b = Backdrop.find(id) {
+                    MediaBackdrop(url: b.url, isVideo: b.isVideo, crop: settings.crop(for: b.id), playing: ui.active)
+                    Color.black.opacity(settings.backgroundDim)
+                }
             }
             if settings.beatPulse, let meter { BeatPulse(meter: meter, ui: ui) }
             if settings.particles { Particles(ui: ui) }

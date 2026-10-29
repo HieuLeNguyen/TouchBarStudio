@@ -49,6 +49,77 @@ enum SettingsPage: String, Hashable, CaseIterable {
         }
     }
 
+    /// Hướng dẫn ngắn ở đầu trang: trang này để làm gì và các bước dùng.
+    var guide: (summary: String, steps: [String]) {
+        switch self {
+        case .overview:
+            ("Xem nhanh Touch Bar đang làm gì và bật tắt nhanh các phần chính.",
+             ["Mục Đang diễn ra cho biết chế độ nào đang có nội dung; bấm một dòng để mở trang cài đặt của chế độ đó.",
+              "Mục Hiển thị nhanh bật tắt từng chế độ; mục Touch Bar chỉnh độ sáng, bật tắt nền và chữ.",
+              "Thanh xem trước ở trên cùng luôn giống hệt Touch Bar thật, dùng để thử mọi thay đổi."])
+        case .order:
+            ("Quyết định chế độ nào được hiện khi nhiều chế độ cùng có nội dung (vd. vừa nghe nhạc vừa hỏi Claude).",
+             ["Dùng nút mũi tên lên / xuống để sắp xếp: chế độ đứng trên được ưu tiên hiện trước.",
+              "Trên Touch Bar, vuốt ngang để chọn chế độ khác: thanh giữ chế độ bạn chọn, không tự nhảy.",
+              "Đóng thanh (chạm › ở mép phải hoặc ⌃⌥T) rồi mở lại để quay về tự động theo thứ tự này."])
+        case .lyrics:
+            ("Lời bài hát chạy theo nhạc từ YouTube, Spotify, Music và các trang nghe nhạc.",
+             ["Mở nhạc như bình thường; app tự tìm lời đồng bộ và hiện trên Touch Bar.",
+              "Lời sớm hay trễ: chỉnh ở mục Bài đang phát, hoặc kéo ngang vùng thời gian bên phải Touch Bar.",
+              "Bật Tự căn lời để app dùng phụ đề YouTube căn lời chính xác hơn (cả bản live)."])
+        case .code:
+            ("Khi bạn gõ code, Touch Bar hiện đúng dòng đang gõ, có tô màu cú pháp.",
+             ["Cấp quyền Trợ năng (trang Quyền truy cập).",
+              "VS Code / Cursor: bật \"editor.accessibilitySupport\": \"on\" như hướng dẫn bên dưới.",
+              "Gõ code trong trình soạn hỗ trợ; ngừng gõ 20 giây thì thanh tự trở lại chế độ trước."])
+        case .clock:
+            ("Đồng hồ lớn, ngày tháng tiếng Việt và vạch giây.",
+             ["Bật Đồng hồ để có nó khi vuốt đổi chế độ.",
+              "Bật Giữ đồng hồ khi rảnh nếu muốn Touch Bar luôn hiện đồng hồ thay vì các phím mặc định."])
+        case .focus:
+            ("Bộ đếm tập trung / nghỉ (kiểu Pomodoro) ngay trên Touch Bar.",
+             ["Chọn một bộ thời gian ở Chọn nhanh, hoặc tự đặt số phút; mục Độ hợp lý chấm điểm và gợi ý chỉnh.",
+              "Bắt đầu: chạm vào Touch Bar ở chế độ Tập trung, hoặc dùng menu trên thanh menu.",
+              "Chạm để tạm dừng, chạm hai lần để bỏ qua giai đoạn; mục Hôm nay thống kê thời gian thực tế."])
+        case .claude:
+            ("Khi Claude đang trả lời (ứng dụng Claude hoặc Claude Code), linh vật chạy trên Touch Bar kèm thời gian.",
+             ["Bật Linh vật Claude.",
+              "Muốn nó chen ngang lời bài hát hay không: đặt vị trí ở trang Thứ tự hiển thị.",
+              "Đổi hình linh vật ở trang Linh vật."])
+        case .backgrounds:
+            ("Ảnh hoặc video phía sau chữ trên Touch Bar; có thể dùng chung một nền hoặc mỗi chế độ một nền.",
+             ["Chọn nền chung: một ảnh/video, hoặc băng chuyền gồm các ảnh của bạn. Mọi chế độ dùng nền này.",
+              "Muốn chế độ nào khác đi (vd. Claude không nền, Đồng hồ nền riêng): đổi ở mục Nền theo từng chế độ.",
+              "Chỉnh vùng cắt để chọn phần ảnh hiện trên dải Touch Bar, và độ tối để chữ luôn dễ đọc."])
+        case .stickers:
+            ("Biến ảnh của bạn thành sticker tách nền, đặt trên nền Touch Bar.",
+             ["Chọn ảnh có chủ thể rõ; app tự tách nền.",
+              "Thêm viền, chữ rồi lưu.",
+              "Chọn sticker trong danh sách để hiện; kéo thanh vị trí để đặt sang trái / phải."])
+        case .mascots:
+            ("Hình linh vật chạy trên Touch Bar khi Claude đang trả lời.",
+             ["Chọn một linh vật có sẵn.",
+              "Hoặc tạo linh vật từ ảnh của bạn: app tách chủ thể và thu thành hình điểm ảnh."])
+        case .effects:
+            ("Cách chữ và chế độ chuyển cảnh, và trang trí thêm cho nền.",
+             ["Chọn kiểu chuyển cảnh khi đổi câu hát / đổi chế độ.",
+              "Bo góc và làm tối mép để hình liền với viền kính đen của Touch Bar.",
+              "Hạt sáng, nền theo nhịp: đẹp hơn nhưng tốn thêm một chút pin."])
+        case .gestures:
+            ("Các thao tác chạm và vuốt trên Touch Bar.",
+             ["Chọn việc mà vuốt trái / vuốt phải làm khi đang hiện lời bài hát.",
+              "Các chế độ khác: vuốt ngang luôn đổi chế độ."])
+        case .sources:
+            ("Nơi app lấy bài đang phát khi nhiều nơi cùng phát nhạc.",
+             ["Mặc định app lấy nguồn vừa bật gần nhất.",
+              "Muốn cố định một nguồn: chọn nguồn đó trong danh sách."])
+        case .permissions:
+            ("Các quyền macOS mà từng tính năng cần.",
+             ["Mỗi mục ghi rõ tính năng nào cần quyền gì; bấm nút để mở đúng trang trong Cài đặt hệ thống.",
+              "Bật app TouchBar Studio trong danh sách ở trang đó, rồi quay lại dùng tính năng."])
+        }
+    }
+
     /// Trang chưa làm: hiện nhãn "Sắp có" trong thanh bên.
     var comingSoon: Bool { false }
 
@@ -98,7 +169,10 @@ struct SettingsView: View {
                 Divider()
                 ScrollView {
                     // Cột nội dung căn giữa, không dàn quá rộng trên màn hình lớn
-                    pageView
+                    VStack(alignment: .leading, spacing: 0) {
+                        PageGuide(page: page)
+                        pageView
+                    }
                         .frame(maxWidth: 760, alignment: .leading)
                         .frame(maxWidth: .infinity)
                         .padding(24)
@@ -115,7 +189,7 @@ struct SettingsView: View {
         case .lyrics: LyricsPage(np: np)
         case .code: CodePage(code: code)
         case .clock: ClockPage()
-        case .backgrounds: BackgroundsPage()
+        case .backgrounds: BackgroundsPage(ui: ui)
         case .gestures: GesturesPage()
         case .sources: SourcesPage(np: np)
         case .permissions: PermissionsPage(); EdgeTestCard(ui: ui)
@@ -138,6 +212,17 @@ struct BarPreview: View {
     let claude: ClaudeWatcher
     let focus: FocusTimer
 
+    @ObservedObject var settings = Settings.shared
+
+    /// Nền đang dùng cho chế độ đang hiện (để thấy ngay nền riêng của từng chế độ).
+    private var backdropName: String {
+        switch settings.backdrop(for: ui.mode) {
+        case .none: "không nền"
+        case .carousel: "băng chuyền ảnh"
+        case .media(let id): Backdrop.find(id)?.name ?? "đen"
+        }
+    }
+
     /// Cửa sổ lớn thì phóng thanh xem trước tối đa 1,6 lần cỡ thật, không kéo dài khung trống.
     static let maxScale: CGFloat = 1.6
 
@@ -146,7 +231,7 @@ struct BarPreview: View {
             HStack {
                 Text("Touch Bar").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                Text("Chế độ: \(ui.mode.title)").font(.caption).foregroundStyle(.secondary)
+                Text("Chế độ: \(ui.mode.title) · Nền: \(backdropName)").font(.caption).foregroundStyle(.secondary)
             }
             // Khung luôn đúng tỉ lệ Touch Bar; thanh co giãn theo bề ngang khung
             GeometryReader { geo in
@@ -167,6 +252,54 @@ struct BarPreview: View {
 }
 
 // MARK: Các khối dùng chung
+
+/// Khung hướng dẫn đầu trang: một câu "trang này để làm gì" và các bước đánh số. Ẩn được, nhớ theo trang.
+struct PageGuide: View {
+    let page: SettingsPage
+    @AppStorage("hiddenGuides") private var hidden = ""
+
+    private var isHidden: Bool { hidden.split(separator: ",").contains(Substring(page.rawValue)) }
+
+    var body: some View {
+        let g = page.guide
+        if isHidden {
+            HStack {
+                Spacer()
+                Button { setHidden(false) } label: { Label("Hiện hướng dẫn", systemImage: "questionmark.circle") }
+                    .buttonStyle(.borderless).font(.caption)
+            }
+            .padding(.bottom, 8)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: "lightbulb").foregroundStyle(Color.accentColor)
+                    Text(g.summary).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Button { setHidden(true) } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.borderless).help("Ẩn hướng dẫn của trang này")
+                }
+                ForEach(Array(g.steps.enumerated()), id: \.offset) { i, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                            .frame(width: 18, height: 18).background(Circle().fill(Color.accentColor))
+                        Text(step).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.25)))
+            .padding(.bottom, 20)
+        }
+    }
+
+    private func setHidden(_ on: Bool) {
+        var set = Set(hidden.split(separator: ",").map(String.init))
+        if on { set.insert(page.rawValue) } else { set.remove(page.rawValue) }
+        hidden = set.sorted().joined(separator: ",")
+    }
+}
 
 /// Một khối có tiêu đề, giống nhóm trong Cài đặt hệ thống.
 struct Card<Content: View>: View {
@@ -640,14 +773,62 @@ struct ClockPage: View {
 // MARK: Nền
 
 struct BackgroundsPage: View {
+    @ObservedObject var ui: BarUI
     @ObservedObject var settings = Settings.shared
     @State private var user = Backdrop.user
     @State private var error: String?
     /// Ảnh đang chỉnh vùng cắt khi ở chế độ băng chuyền.
     @State private var editing = ""
+    /// Nền riêng của một chế độ đang được chỉnh vùng cắt.
+    @State private var cropTarget: String?
+
+    private var globalName: String {
+        settings.backgroundMode == .carousel ? "băng chuyền ảnh" : (Backdrop.find(settings.background)?.name ?? "đen")
+    }
+    private var carouselCount: Int { user.filter { !$0.isVideo }.count }
 
     var body: some View {
-        Card(title: "Độ tối phủ lên nền", footer: "Phủ tối giúp chữ luôn dễ đọc trên nền sáng.") {
+        // ① Nền chung
+        Card(title: "① Nền chung",
+             footer: "Mọi chế độ dùng nền này, trừ chế độ bạn đặt riêng ở mục ②. Đang dùng: \(globalName).") {
+            Picker("", selection: $settings.backgroundMode) {
+                Text("Một ảnh / video").tag(Settings.BackgroundMode.single)
+                Text("Băng chuyền ảnh").tag(Settings.BackgroundMode.carousel)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            if settings.backgroundMode == .carousel {
+                Text("Các ảnh trong danh sách ảnh của bạn ở cuối trang (không gồm video) chạy nối đuôi nhau thành vòng liên tục.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text("Tốc độ")
+                    Image(systemName: "tortoise")
+                    Slider(value: $settings.carouselSpeed, in: 6...90)
+                    Image(systemName: "hare")
+                }
+                Text(carouselCount == 0 ? "Chưa có ảnh nào: thêm ảnh ở danh sách ảnh của bạn cuối trang."
+                     : "\(carouselCount) ảnh, mỗi ảnh rộng \(Int(Carousel.tileWidth(count: carouselCount, barWidth: Bar.width))) điểm trên Touch Bar.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Bấm một nền ở hai danh sách \"Chọn nền chung\" cuối trang để đặt làm nền chung.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        // ② Nền theo từng chế độ
+        Card(title: "② Nền theo từng chế độ (tuỳ chọn)",
+             footer: "Để \"Theo nền chung\" nếu muốn chế độ đó giống mọi chế độ khác. \"Không nền\" cho nền đen, chữ rõ nhất. Vuốt ngang trên Touch Bar để xem từng chế độ; dòng có chấm xanh là chế độ đang hiện. Công tắc Hiện nền trên thanh menu vẫn tắt nền cho mọi chế độ.") {
+            ForEach(DisplayMode.allCases, id: \.self) { m in
+                ModeBackdropRow(mode: m, user: user, globalName: globalName, showing: ui.mode == m) { cropTarget = $0 }
+            }
+        }
+        if let id = cropTarget, let b = Backdrop.find(id) {
+            Card(title: "Vùng cắt — \(b.name)", footer: "Vùng cắt đi theo ảnh: chế độ nào dùng ảnh này cũng hiện đúng vùng này.") {
+                CropEditor(backdrop: b)
+                Button("Xong") { cropTarget = nil }
+            }
+        }
+
+        // ③ Độ tối
+        Card(title: "③ Độ tối phủ lên nền", footer: "Phủ một lớp tối lên mọi nền để chữ luôn dễ đọc trên nền sáng.") {
             HStack {
                 Image(systemName: "sun.max")
                 Slider(value: $settings.backgroundDim, in: 0...0.8)
@@ -655,48 +836,44 @@ struct BackgroundsPage: View {
                 Text("\(Int(settings.backgroundDim * 100))%").monospacedDigit().frame(width: 40, alignment: .trailing)
             }
         }
-        Card(title: "Kiểu nền", footer: settings.backgroundMode == .carousel
-             ? "Các ảnh của bạn (không gồm video) chạy nối đuôi nhau thành vòng liên tục; mỗi ảnh rộng theo số ảnh. Chọn một ảnh bên dưới để chỉnh vùng cắt của nó."
-             : "Một ảnh hoặc video làm nền.") {
-            Picker("", selection: $settings.backgroundMode) {
-                Text("Một nền").tag(Settings.BackgroundMode.single)
-                Text("Băng chuyền ảnh").tag(Settings.BackgroundMode.carousel)
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            if settings.backgroundMode == .carousel {
-                HStack {
-                    Image(systemName: "tortoise")
-                    Slider(value: $settings.carouselSpeed, in: 6...90)
-                    Image(systemName: "hare")
+
+        // Chọn nền chung: vùng cắt, danh sách có sẵn và ảnh của bạn
+        if cropTarget == nil {
+            if settings.backgroundMode == .carousel, let b = user.first(where: { $0.id == editing && !$0.isVideo }) ?? user.first(where: { !$0.isVideo }) {
+                Card(title: "Vùng cắt của ảnh — \(b.name)",
+                     footer: "Kéo khung để chọn phần ảnh hiện trong ô của nó; bấm ảnh khác trong danh sách ảnh của bạn để chỉnh ảnh đó.") {
+                    CropEditor(backdrop: b, target: CGSize(width: Carousel.tileWidth(count: carouselCount, barWidth: Bar.width), height: Bar.height))
                 }
-                let n = user.filter { !$0.isVideo }.count
-                Text(n == 0 ? "Chưa có ảnh nào: thêm ảnh ở mục Của bạn." : "\(n) ảnh, mỗi ảnh rộng \(Int(Carousel.tileWidth(count: n, barWidth: Bar.width))) điểm trên Touch Bar.")
-                    .font(.caption).foregroundStyle(.secondary)
+            } else if settings.backgroundMode == .single, let b = Backdrop.find(settings.background) {
+                Card(title: "Vùng cắt — \(b.name)", footer: "Kéo khung để chọn phần ảnh hiện trên dải Touch Bar; xem kết quả ngay ở thanh xem trước.") {
+                    CropEditor(backdrop: b)
+                }
             }
         }
-        if settings.backgroundMode == .carousel, let b = user.first(where: { $0.id == editing && !$0.isVideo }) ?? user.first(where: { !$0.isVideo }) {
-            let n = user.filter { !$0.isVideo }.count
-            Card(title: "Vùng hiện của ảnh — \(b.name)") {
-                CropEditor(backdrop: b, target: CGSize(width: Carousel.tileWidth(count: n, barWidth: Bar.width), height: Bar.height))
-            }
-        } else if settings.backgroundMode == .single, let b = Backdrop.find(settings.background) {
-            Card(title: "Vùng hiện trên Touch Bar — \(b.name)") { CropEditor(backdrop: b) }
-        }
-        Card(title: "Có sẵn", footer: "Video từ Pexels, dùng miễn phí.") {
+        Card(title: "Chọn nền chung — có sẵn", footer: "Video từ Pexels, dùng miễn phí. Chọn ở đây sẽ chuyển nền chung về kiểu Một ảnh / video.") {
             BackdropRow(name: "Đen", url: nil, selected: settings.backgroundMode == .single && settings.background.isEmpty) {
-                settings.background = ""; settings.backgroundMode = .single
+                settings.background = ""; settings.backgroundMode = .single; cropTarget = nil
             }
             ForEach(Backdrop.bundled) { b in
                 BackdropRow(name: b.name, url: b.url, selected: settings.backgroundMode == .single && settings.background == b.id) {
-                    settings.background = b.id; settings.backgroundMode = .single
+                    settings.background = b.id; settings.backgroundMode = .single; cropTarget = nil
                 }
             }
         }
-        Card(title: "Của bạn", footer: "Ảnh, ảnh động hoặc video. Ảnh Live Photo: xuất phần video (.mov) từ ứng dụng Ảnh rồi thêm vào đây. Nền được cắt giữa cho vừa dải Touch Bar.") {
+        Card(title: "Chọn nền chung — ảnh và video của bạn",
+             footer: settings.backgroundMode == .carousel
+                ? "Đang ở băng chuyền: bấm một ảnh để chỉnh vùng cắt của nó. Ảnh Live Photo: xuất phần video (.mov) từ ứng dụng Ảnh rồi thêm vào."
+                : "Bấm để đặt làm nền chung. Ảnh, ảnh động hoặc video; ảnh Live Photo: xuất phần video (.mov) từ ứng dụng Ảnh rồi thêm vào.") {
+            if user.isEmpty {
+                Text("Chưa có ảnh nào.").font(.caption).foregroundStyle(.secondary)
+            }
             ForEach(user) { b in
                 BackdropRow(name: b.name, url: b.url,
                             selected: settings.backgroundMode == .carousel ? editing == b.id : settings.background == b.id,
-                            pick: { if settings.backgroundMode == .carousel { editing = b.id } else { settings.background = b.id } },
+                            pick: {
+                                cropTarget = nil
+                                if settings.backgroundMode == .carousel { editing = b.id } else { settings.background = b.id }
+                            },
                             delete: { remove(b) })
             }
             HStack {
@@ -723,9 +900,75 @@ struct BackgroundsPage: View {
     /// Chuyển vào Thùng rác (không xoá hẳn) để còn khôi phục được.
     private func remove(_ b: Backdrop) {
         if settings.background == b.id { settings.background = "" }
+        // Chế độ nào đang dùng nền này thì quay về nền chung
+        settings.modeBackgrounds = settings.modeBackgrounds.filter { $0.value != b.id }
+        if cropTarget == b.id { cropTarget = nil }
         settings.crops[b.id] = nil
         try? FileManager.default.trashItem(at: b.url, resultingItemURL: nil)
         user = Backdrop.user
+    }
+}
+
+/// Một dòng "nền theo chế độ": tên chế độ và menu chọn nền chung / không nền / băng chuyền / một nền cụ thể.
+struct ModeBackdropRow: View {
+    let mode: DisplayMode
+    let user: [Backdrop]
+    let globalName: String
+    /// Chế độ này đang hiện trên Touch Bar.
+    var showing = false
+    let editCrop: (String) -> Void
+    @ObservedObject var settings = Settings.shared
+
+    var body: some View {
+        let value = settings.modeBackground(mode)
+        HStack(spacing: 10) {
+            Circle().fill(showing ? Color.green : .clear).frame(width: 6, height: 6)
+                .help(showing ? "Đang hiện trên Touch Bar" : "")
+            Image(systemName: mode.icon).frame(width: 18).foregroundStyle(.secondary)
+            Text(mode.title).frame(width: 80, alignment: .leading)
+            BackdropThumb(choice: settings.backdrop(for: mode))
+            Picker("", selection: Binding(get: { value }, set: { settings.setModeBackground($0, for: mode) })) {
+                Text("Theo nền chung (\(globalName))").tag("")
+                Text("Không nền").tag("none")
+                if user.contains(where: { !$0.isVideo }) { Text("Băng chuyền ảnh").tag("carousel") }
+                Divider()
+                ForEach(Backdrop.bundled) { Text($0.name).tag($0.id) }
+                if !user.isEmpty {
+                    Divider()
+                    ForEach(user) { Text($0.name).tag($0.id) }
+                }
+            }
+            .labelsHidden()
+            .frame(maxWidth: 250)
+            if case .media(let id) = Settings.resolveBackdrop(override: value, showBackground: true, background: "",
+                                                              backgroundMode: .single, exists: { Backdrop.find($0) != nil }),
+               !value.isEmpty {
+                Button("Chỉnh vùng cắt") { editCrop(id) }.controlSize(.small)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Ảnh nhỏ của nền mà một chế độ thật sự dùng (đen nếu không nền, chữ nếu băng chuyền).
+struct BackdropThumb: View {
+    let choice: Settings.BackdropChoice
+    @State private var thumb: NSImage?
+
+    private var url: URL? { if case .media(let id) = choice { Backdrop.find(id)?.url } else { nil } }
+
+    var body: some View {
+        ZStack {
+            Color.black
+            switch choice {
+            case .none: Text("không nền").font(.system(size: 9)).foregroundStyle(.white.opacity(0.6))
+            case .carousel: Label("băng chuyền", systemImage: "film.stack").font(.system(size: 9)).foregroundStyle(.white.opacity(0.8))
+            case .media: if let thumb { Image(nsImage: thumb).resizable().scaledToFill() }
+            }
+        }
+        .frame(width: 110, height: 18)
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .task(id: url) { thumb = await BackdropRow.thumbnail(url) }
     }
 }
 
