@@ -16,6 +16,8 @@ struct MediaSnapshot {
     /// false khi chắc chắn không phải nhạc (YouTube báo thể loại khác Music, ví dụ video game).
     var isMusic: Bool? = nil
     var url: String? = nil
+    /// Phụ đề YouTube mới nhận được khi đang tự căn lời.
+    var cues: [(time: Double, text: String)] = []
 
     /// Định danh để nhớ nguồn nào bắt đầu phát lúc nào (tab đổi chỉ số thì vẫn nhận ra nhờ URL).
     var key: String {
@@ -61,7 +63,7 @@ enum MediaSource: Equatable {
     }
 }
 
-enum MediaCommand { case playPause, next, previous, restart }
+enum MediaCommand { case playPause, next, previous, restart, calibrateStart, calibrateStop }
 
 enum MediaSources {
     /// Các trình duyệt dùng chung bộ lệnh AppleScript của Chrome.
@@ -124,7 +126,8 @@ enum MediaSources {
     if(ct&&st.length>1){var i=st.length-1;while(i>0&&st[i]>_c+0.5)i--;ch={s:st[i],e:i+1<st.length?st[i+1]:_d,t:ct}}}catch(err){}\
     var g='';try{var mf=document.querySelector('#microformat script, ytd-player-microformat-renderer script');\
     if(mf){var j=JSON.parse(mf.textContent);if(j&&j.name&&document.title.indexOf(j.name)>=0)g=j.genre||''}}catch(err){}\
-    return JSON.stringify({t:_t,a:_a,art:art,c:_c,d:_d,p:_p,n:(nx||'').trim(),u:location.href,ch:ch,g:g,ts:Date.now(),r:_r})})()
+    var cq=window.__tbsCues?window.__tbsCues.splice(0):null;\
+    return JSON.stringify({cq:cq,t:_t,a:_a,art:art,c:_c,d:_d,p:_p,n:(nx||'').trim(),u:location.href,ch:ch,g:g,ts:Date.now(),r:_r})})()
     """
 
     static func isRunning(_ bundleID: String) -> Bool {
@@ -203,7 +206,18 @@ enum MediaSources {
         struct Chapter: Decodable { let s: Double; let e: Double; let t: String }
         let t: String; let a: String; let art: String; let c: Double; let d: Double; let p: Bool; let n: String; let u: String
         let ts: Double?; let r: Double?; let g: String?
+        /// Câu phụ đề mới (giây trong video, chữ) khi đang tự căn lời.
+        let cq: [[CueField]]?
         let ch: Chapter?
+    }
+
+    /// Phần tử của một câu phụ đề: số (giây) hoặc chữ.
+    enum CueField: Decodable {
+        case num(Double), text(String)
+        init(from d: Decoder) throws {
+            let c = try d.singleValueContainer()
+            if let v = try? c.decode(Double.self) { self = .num(v) } else { self = .text(try c.decode(String.self)) }
+        }
     }
 
     private static func parseBrowser(_ raw: String?, source: (Int, Int) -> MediaSource) -> [MediaSnapshot] {
@@ -232,7 +246,11 @@ enum MediaSources {
                                  isPlaying: probe.p, artworkURL: art, nextTitle: next, source: source(w, t),
                                  sampledAt: probe.ts.map { Date(timeIntervalSince1970: $0 / 1000) },
                                  rate: probe.r ?? 1,
-                                 isMusic: isMusic(genre: probe.g, url: probe.u), url: probe.u)
+                                 isMusic: isMusic(genre: probe.g, url: probe.u), url: probe.u,
+                                 cues: (probe.cq ?? []).compactMap { f in
+                                     guard f.count == 2, case let .num(t) = f[0], case let .text(x) = f[1] else { return nil }
+                                     return (t - (probe.ch?.s ?? 0), x)
+                                 })
         }
     }
 
@@ -321,6 +339,7 @@ enum MediaSources {
         case .next: "next track"
         case .previous: "previous track"
         case .restart: "set player position to 0"
+        case .calibrateStart, .calibrateStop: "get player state"
         }
     }
 
@@ -333,6 +352,22 @@ enum MediaSources {
                 + "var b=document.querySelector('[data-testid=control-button-playpause], .playControl');if(b)b.click()})()"
         case .restart:
             return "(function(){\(find)if(m){m.currentTime=0}})()"
+        case .calibrateStart:
+            // Bật phụ đề YouTube nhưng làm trong suốt (nếu người dùng vốn tắt phụ đề), ghi lại lúc từng câu hiện
+            return "(function(){var v=document.querySelector('video');var b=document.querySelector('.ytp-subtitles-button');"
+                + "if(!v||!b||b.getAttribute('aria-disabled')==='true')return 'nocc';"
+                + "var was=b.getAttribute('aria-pressed')==='true';window.__tbsCal={was:was};"
+                + "if(!was&&!document.getElementById('tbs-hide-cc')){var st=document.createElement('style');st.id='tbs-hide-cc';"
+                + "st.textContent='.ytp-caption-window-container{opacity:0 !important}';document.head.appendChild(st)}"
+                + "if(!was)b.click();window.__tbsCues=[];var last='';if(window.__tbsCalObs)window.__tbsCalObs.disconnect();"
+                + "window.__tbsCalObs=new MutationObserver(function(){var t=[].slice.call(document.querySelectorAll('.ytp-caption-segment'))"
+                + ".map(function(e){return e.textContent}).join(' ').trim();if(t&&t!==last){last=t;window.__tbsCues.push([v.currentTime,t])}});"
+                + "window.__tbsCalObs.observe(document.querySelector('#movie_player'),{subtree:true,childList:true,characterData:true});return 'ok'})()"
+        case .calibrateStop:
+            // Trả phụ đề về đúng như trước khi căn
+            return "(function(){var c=window.__tbsCal;if(!c)return;var b=document.querySelector('.ytp-subtitles-button');"
+                + "if(b&&!c.was&&b.getAttribute('aria-pressed')==='true')b.click();var st=document.getElementById('tbs-hide-cc');if(st)st.remove();"
+                + "if(window.__tbsCalObs)window.__tbsCalObs.disconnect();window.__tbsCal=null;window.__tbsCues=null})()"
         case .next:
             return "(function(){var b=document.querySelector('.ytp-next-button, ytmusic-player-bar .next-button, [data-testid=control-button-skip-forward], .skipControl__next');if(b){b.click();return}\(find)if(m){m.currentTime=m.duration}})()"
         case .previous:
@@ -364,9 +399,39 @@ enum TitleCleaner {
         // và giữ lại ngoặc nói rõ là bản remix/mashup… để còn chọn đúng loại lời
         let noise = #"\s*[\(\[【](?![^\)\]】]*(remix|mashup|sped|slowed|nightcore))[^\)\]】]*\b(official|mv|m/v|lyrics?|video|audio|visualizer|live|4k|hd|karaoke|vietsub|engsub|prod|mp3|flac|lossless|\d+\s?kbps)\b[^\)\]】]*[\)\]】]"#
         title = title.replacingOccurrences(of: noise, with: "", options: [.regularExpression, .caseInsensitive])
-        title = title.replacingOccurrences(of: #"\s*(\||｜|#).*$"#, with: "", options: .regularExpression)
-        title = title.replacingOccurrences(of: #"\s*(ft\.|feat\.).*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        // Tên kiểu Việt "SƠN TÙNG M-TP | CHÚNG TA CỦA HIỆN TẠI | OFFICIAL MUSIC VIDEO":
+        // bỏ phần rác, phần trùng tên kênh là ca sĩ, phần còn lại là tên bài
+        if title.contains("|") || title.contains("｜") {
+            let junk = #"(?i)^(official|mv|m/v|music video|lyrics?( video)?|audio|visualizer|4k|hd|live|vietsub|engsub|karaoke|#.*)\b.*$"#
+            let parts = title.components(separatedBy: CharacterSet(charactersIn: "|｜"))
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && $0.range(of: junk, options: .regularExpression) == nil }
+            let channel = rawArtist.replacingOccurrences(of: "Official", with: "", options: .caseInsensitive)
+                .replacingOccurrences(of: " - Topic", with: "").trimmingCharacters(in: .whitespaces)
+            if parts.count >= 2, let ai = parts.firstIndex(where: { Match.artist(channel, $0) }) {
+                var rest = parts; let a = rest.remove(at: ai)
+                return tidy(rest[0], a)
+            }
+            title = parts.first ?? title
+        }
+        // Chỉ bỏ đoạn "ft. Ca sĩ" tới dấu gạch/ngoặc kế tiếp ("Đen ft. MIN - Bài Này Chill Phết" → "Đen - Bài Này Chill Phết")
+        title = title.replacingOccurrences(of: #"\s*\b(ft\.?|feat\.?|featuring)\s+[^-–(\[|]*"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
 
+        if let jp = jpStyle(title) { return tidy(jp.title, jp.artist.isEmpty ? rawArtist : jp.artist) }
+        // Kiểu K-pop: "BTS (방탄소년단) 'Dynamite' Official MV" → tên bài nằm trong dấu nháy
+        if let m = title.range(of: #"^(.+?)\s*['‘’“"](.+?)['’”"](\s|$)"#, options: .regularExpression),
+           let q = title.range(of: #"['‘’“"](.+?)['’”"]"#, options: .regularExpression) {
+            _ = m
+            let inner = String(title[q]).dropFirst().dropLast()
+            let before = String(title[..<q.lowerBound])
+                .replacingOccurrences(of: #"\s*\([^)]*\)\s*"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            if !inner.isEmpty && !before.isEmpty {
+                return tidy(String(inner), before)
+            }
+        }
         var artist = rawArtist.replacingOccurrences(of: " - Topic", with: "")
             .replacingOccurrences(of: "VEVO", with: "")
             .replacingOccurrences(of: "Official", with: "", options: .caseInsensitive)
@@ -390,7 +455,28 @@ enum TitleCleaner {
                 title = String(title[r.upperBound...])
             }
         }
-        return (title.trimmingCharacters(in: .whitespaces), artist)
+        return tidy(title, artist)
+    }
+
+    /// Bỏ dấu ngoặc kép/ngoặc Nhật bao quanh tên ("“Faded”" → "Faded").
+    private static func tidy(_ title: String, _ artist: String) -> (title: String, artist: String) {
+        let quotes = CharacterSet(charactersIn: "\"'“”‘’「」『』《》«» -–—|·:").union(.whitespaces)
+        return (title.trimmingCharacters(in: quotes), artist.trimmingCharacters(in: quotes))
+    }
+
+    /// Tên kiểu J-pop/fan-sub: "Thần Tượng『Oshi no Ko』by YOASOBI「アイドル / Aidoru / Idol」".
+    /// Lấy tên trong 「」 (chọn bản chữ Latin nếu có nhiều cách viết) và ca sĩ sau chữ "by".
+    private static func jpStyle(_ title: String) -> (title: String, artist: String)? {
+        guard let q = title.range(of: #"「([^」]+)」"#, options: .regularExpression) else { return nil }
+        let inner = String(title[q]).dropFirst().dropLast()
+        let alts = inner.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let name = alts.last(where: { $0.unicodeScalars.allSatisfy { $0.isASCII } }) ?? alts.first ?? String(inner)
+        var artist = ""
+        if let by = title.range(of: #"(?i)\bby\s+([^「『(\[|]+)"#, options: .regularExpression) {
+            artist = String(title[by]).replacingOccurrences(of: #"(?i)^by\s+"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+        }
+        return (name, artist)
     }
 
     static func youtubeID(_ url: String) -> String? {

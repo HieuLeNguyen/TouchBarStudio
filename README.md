@@ -36,7 +36,7 @@ Lời có mốc thời gian lấy từ [LRCLIB](https://lrclib.net). Bài không
 
 | Vùng | Thao tác |
 |---|---|
-| Đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: bài tiếp |
+| Đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: đổi kiểu hiển thị Lời bài hát → Code → Đồng hồ (menu **Vuốt từ phải sang trái** để đổi thành bài tiếp) |
 | Đo âm + thời gian | Kéo ngang: chỉnh lệch lời 0,5s mỗi bước |
 | `›` mép phải | Trả lại Touch Bar mặc định (nút đĩa trên Control Strip để mở lại) |
 

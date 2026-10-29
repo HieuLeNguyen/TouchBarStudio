@@ -68,7 +68,8 @@ enum Match {
     /// Bỏ bản remix/cover/beat… khi bài đang phát không phải bản đó.
     static func notVariant(_ candidate: String, of query: String) -> Bool {
         let c = candidate.lowercased(), q = query.lowercased()
-        return ["remix", "cover", "instrumental", "beat", "karaoke", "sped up", "slowed", "acoustic", "live", "lofi", "lo-fi"]
+        return ["remix", "cover", "instrumental", "beat", "karaoke", "sped up", "slowed", "acoustic", "live", "lofi", "lo-fi",
+                "concert", "edition", "piano", "guitar", "orchestra", "unplugged"]
             .allSatisfy { !c.contains($0) || q.contains($0) }
     }
 }

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let np = NowPlaying()
     private let ui = BarUI()
     private let meter = AudioMeter()
+    private let code = CodeWatcher()
     private var presenter: TouchBarPresenter!
     private var statusItem: NSStatusItem!
     private var previewWindow: NSWindow?
@@ -31,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         if CommandLine.arguments.contains("--demo") { np.startDemo() } else { np.start() }
         meter.start()
+        code.start()
+        // Bắt đầu/ngừng gõ code thì đổi chế độ ngay, không đợi nhịp 1 giây
+        code.$active.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updatePresentation() } }
+            .store(in: &bag)
 
         // Mỗi giây quyết định có chiếm Touch Bar hay không
         Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -50,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "playPause": self?.tapDisc()
                 case "next": self?.np.send(.next)
                 case "previous": self?.np.send(.previous)
+                case "swipeLeft": self?.swipeLeft()
                 default: break
                 }
             }
@@ -57,12 +64,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ note: Notification) {
+        np.endCalibrationOnQuit()
         presenter.dismiss()
         meter.stop()
     }
 
     private func makeHostingView(scale: CGFloat) -> TouchHostingView {
-        let root = LyricsBarView(np: np, ui: ui, meter: meter)
+        let root = LyricsBarView(np: np, ui: ui, code: code, meter: meter)
             .scaleEffect(scale, anchor: .topLeading)
             .frame(width: Bar.width * scale, height: Bar.height * scale, alignment: .topLeading)
         let v = TouchHostingView(rootView: AnyView(root))
@@ -80,10 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.ui.flash("backward.end.fill")
             self?.np.send(.previous)
         }
-        v.onSwipeLeft = { [weak self] in
-            self?.ui.flash("forward.end.fill")
-            self?.np.send(.next)
-        }
+        v.onSwipeLeft = { [weak self] in self?.swipeLeft() }
         v.onScrubStep = { [weak self] steps in
             self?.np.adjustOffset(by: Double(steps) * 0.5)
             self?.ui.showOffsetUntil = Date().addingTimeInterval(1.6)
@@ -103,7 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if np.title != lastTitle { lastTitle = np.title; userHidden = false }
         // Hiện khi đang phát, hoặc vừa dừng chưa quá 30 giây
         let recent = Date().timeIntervalSince(np.lastPlayingDate) < 30
-        let want = np.hasTrack && (np.isPlaying || recent) && !userHidden
+        let musicOn = np.hasTrack && (np.isPlaying || recent)
+        // Chọn kiểu hiển thị: người dùng vuốt chọn thì giữ (khi chế độ đó còn dùng được), không thì tự động
+        let auto: DisplayMode = code.active ? .code : (musicOn ? .lyrics : .clock)
+        if let m = manualMode, !availableModes.contains(m) { manualMode = nil }
+        let mode = manualMode ?? auto
+        if ui.mode != mode { ui.mode = mode }
+        // Hiện khi đang nghe nhạc, đang gõ code, hoặc người dùng đã vuốt chọn một chế độ
+        let want = (musicOn || code.active || manualMode != nil) && !userHidden
         if want && !presenter.isPresented { presenter.present() }
         if !want && presenter.isPresented { presenter.dismiss() }
         let active = presenter.isPresented || previewWindow?.isVisible == true
@@ -120,6 +132,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.sortedKeys]) {
             try? d.write(to: dir.appendingPathComponent("state.json"))
         }
+    }
+
+    // MARK: Đổi kiểu hiển thị bằng cách vuốt từ phải sang trái
+
+    /// Chế độ người dùng vuốt chọn; nil = tự động.
+    private var manualMode: DisplayMode?
+
+    enum SwipeLeftAction: String { case switchMode, nextTrack }
+    private var swipeLeftAction: SwipeLeftAction {
+        get { SwipeLeftAction(rawValue: UserDefaults.standard.string(forKey: "swipeLeftAction") ?? "") ?? .switchMode }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "swipeLeftAction") }
+    }
+
+    /// Các chế độ đang có nội dung để hiện, theo thứ tự vuốt.
+    private var availableModes: [DisplayMode] {
+        var m: [DisplayMode] = []
+        if np.hasTrack { m.append(.lyrics) }
+        if code.active || !code.fileName.isEmpty { m.append(.code) }
+        m.append(.clock)
+        return m
+    }
+
+    private func swipeLeft() {
+        guard swipeLeftAction == .switchMode else {
+            ui.flash("forward.end.fill")
+            np.send(.next)
+            return
+        }
+        let list = availableModes
+        let i = list.firstIndex(of: ui.mode) ?? -1
+        let next = list[(i + 1) % list.count]
+        // Vuốt về đúng chế độ tự động thì bỏ chọn tay, để app tự đổi tiếp như bình thường
+        let musicOn = np.hasTrack && (np.isPlaying || Date().timeIntervalSince(np.lastPlayingDate) < 30)
+        let auto: DisplayMode = code.active ? .code : (musicOn ? .lyrics : .clock)
+        manualMode = next == auto ? nil : next
+        ui.mode = next
+        ui.showToast(next)
+        updatePresentation()
     }
 
     private func toggleFromTray() {
@@ -143,6 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(showItem)
         sourceItem.submenu = NSMenu()
         menu.addItem(sourceItem)
+        swipeItem.submenu = NSMenu()
+        menu.addItem(swipeItem)
         let preview = NSMenuItem(title: "Mở cửa sổ xem trước", action: #selector(showPreview), keyEquivalent: "p")
         preview.target = self
         menu.addItem(preview)
@@ -164,11 +216,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             infoItem.title = "Chưa phát nhạc"
         }
         refreshSourceMenu()
+        refreshSwipeMenu()
     }
 
     // MARK: Chọn nguồn phát (khi nhiều nguồn cùng phát)
 
     private let sourceItem = NSMenuItem(title: "Nguồn phát", action: nil, keyEquivalent: "")
+    private let swipeItem = NSMenuItem(title: "Vuốt từ phải sang trái", action: nil, keyEquivalent: "")
+
+    private func refreshSwipeMenu() {
+        guard let sub = swipeItem.submenu else { return }
+        sub.removeAllItems()
+        for (title, action) in [("Đổi kiểu hiển thị (Lời bài hát → Code → Đồng hồ)", SwipeLeftAction.switchMode),
+                                ("Sang bài tiếp theo", .nextTrack)] {
+            let item = NSMenuItem(title: title, action: #selector(pickSwipe(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = action.rawValue
+            item.state = swipeLeftAction == action ? .on : .off
+            sub.addItem(item)
+        }
+    }
+
+    @objc private func pickSwipe(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let a = SwipeLeftAction(rawValue: raw) { swipeLeftAction = a }
+        refreshSwipeMenu()
+    }
 
     private func refreshSourceMenu() {
         guard let sub = sourceItem.submenu else { return }
@@ -225,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         2. Lần đầu app hỏi quyền điều khiển Chrome/Safari/Music/Spotify: bấm OK.
         3. Thanh đo âm cần quyền ghi âm thanh hệ thống: System Settings → Privacy & Security → Screen & System Audio Recording.
 
-        Thao tác trên vùng nhạc (đĩa, lời): chạm để dừng/phát, chạm 2 lần hoặc vuốt sang trái để sang bài, vuốt sang phải để về bài trước. Kéo ngang trên đồng hồ để chỉnh lệch lời.
+        Thao tác trên vùng nhạc (đĩa, lời): chạm để dừng/phát, chạm 2 lần để sang bài, vuốt sang phải để về bài trước, vuốt sang trái để đổi kiểu hiển thị (đổi được trong menu). Kéo ngang trên đồng hồ để chỉnh lệch lời.
         """
         NSApp.activate(ignoringOtherApps: true)
         a.runModal()

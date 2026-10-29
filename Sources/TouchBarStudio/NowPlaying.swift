@@ -19,6 +19,7 @@ final class NowPlaying: ObservableObject {
     @Published private(set) var hasTrack = false
 
     private(set) var source: MediaSource?
+    private(set) var url: String?
     private var anchorPosition: Double = 0
     private var anchorDate = Date()
     private(set) var lastPlayingDate = Date.distantPast
@@ -31,11 +32,14 @@ final class NowPlaying: ObservableObject {
 
     /// Tốc độ phát (YouTube cho chỉnh 0,25x–2x).
     private var rate: Double = 1
+    /// Hệ số kéo dần cho khớp (1 = không kéo). Lệch nhỏ thì chạy nhanh/chậm hơn 1 chút
+    /// trong khoảng 1 giây thay vì nhảy cóc, nên chữ không bị khựng.
+    private var slew: Double = 1
 
     /// Vị trí phát hiện tại, nội suy giữa các lần đọc để chữ chạy mượt.
     func position(at date: Date = Date()) -> Double {
         guard isPlaying else { return anchorPosition }
-        return min(duration > 0 ? duration : .infinity, anchorPosition + date.timeIntervalSince(anchorDate) * rate)
+        return min(duration > 0 ? duration : .infinity, anchorPosition + date.timeIntervalSince(anchorDate) * rate * slew)
     }
 
     /// Chế độ demo (--demo): bài giả với lời mẫu để xem hiệu ứng mà không cần mở nhạc.
@@ -166,6 +170,7 @@ final class NowPlaying: ObservableObject {
         }
         hasTrack = true
         source = s.source
+        url = s.url
         lastSeenSource = Date()
         if s.isPlaying { lastPlayingDate = Date() }
 
@@ -186,14 +191,23 @@ final class NowPlaying: ObservableObject {
         // Music/Spotify thì đoán độ trễ bằng nửa thời gian chạy AppleScript.
         let now = Date()
         let sampled = s.sampledAt ?? now.addingTimeInterval(-latency)
-        rate = s.isPlaying ? s.rate : 1
-        let measured = s.position + (s.isPlaying ? now.timeIntervalSince(sampled) * rate : 0)
-        // Chỉ chỉnh mốc khi lệch quá 0,12 giây để chữ không bị giật
-        if s.isPlaying != isPlaying || abs(measured - position(at: now)) > 0.12 {
+        let newRate = s.isPlaying ? s.rate : 1
+        let measured = s.position + (s.isPlaying ? now.timeIntervalSince(sampled) * newRate : 0)
+        let current = position(at: now)
+        let err = measured - current
+        if s.isPlaying != isPlaying || abs(err) > 0.6 || newRate != rate {
+            // Tua, dừng/phát, đổi tốc độ: nhảy thẳng tới vị trí đúng
             anchorPosition = measured
-            anchorDate = now
+            slew = 1
+        } else {
+            // Lệch nhỏ: giữ nguyên vị trí đang hiện, chỉ đổi tốc độ một chút để bắt kịp trong ~1 giây
+            anchorPosition = current
+            slew = abs(err) < 0.02 ? 1 : 1 + max(-0.15, min(0.15, err))
         }
+        anchorDate = now
+        rate = newRate
         isPlaying = s.isPlaying
+        if calibrating { feedCues(s.cues) }
     }
 
     private func loadLyrics(title: String, artist: String, duration: Double, key: String, attempt: Int = 0) {
@@ -209,6 +223,8 @@ final class NowPlaying: ObservableObject {
             let result = await lyricsService.lyrics(title: title, artist: artist, duration: duration)
             guard key == trackKey else { return }
             lyrics = result.lines
+            Self.writeDebugLyrics(result.lines)
+            maybeCalibrate(lyricsDuration: result.matchedDuration)
             // Lời khớp theo thứ tự đảo: tên bài và ca sĩ đang hiện bị ngược, đổi lại cho đúng
             if result.swapped && self.title == title { (self.title, self.artist) = (artist, title) }
             if result.failed && attempt < 4 {
@@ -234,7 +250,92 @@ final class NowPlaying: ObservableObject {
             "lineStart": idx >= 0 ? lyrics[idx].time : -1,
             "nextLineStart": idx + 1 < lyrics.count ? lyrics[idx + 1].time : -1,
             "firstLine": lyrics.first?.time ?? -1, "next": nextTitle ?? "",
+            "calibrating": calibrating, "autoOffset": autoOffset,
         ]
+    }
+
+    /// Lời đang dùng, ghi ra máy để công cụ kiểm thử đo độ lệch với phụ đề (chỉ nằm trên máy).
+    private static func writeDebugLyrics(_ lines: [LyricLine]) {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio")
+        try? JSONEncoder().encode(lines).write(to: dir.appendingPathComponent("current-lyrics.json"))
+    }
+
+    // MARK: Tự căn lời bằng phụ đề YouTube (ẩn)
+
+    /// Đang bật phụ đề ẩn để đo độ lệch giữa lời và giọng hát.
+    @Published private(set) var calibrating = false
+    /// Độ lệch đã tự căn được cho bài hiện tại (nil = chưa căn).
+    @Published private(set) var autoOffset: Double?
+    private var calibrationStart = Date.distantPast
+    private var calibrationDeltas: [Double] = []
+    private var calibrationKey = ""
+
+    /// Video YouTube và người dùng chưa tự chỉnh độ lệch: bật phụ đề ẩn để đo.
+    /// Không dựa vào độ dài: trên LRCLIB có bản lời dài đúng bằng MV nhưng vẫn canh theo bản thu âm.
+    private func maybeCalibrate(lyricsDuration: Double?) {
+        autoOffset = nil
+        guard let src = source, case .chrome = src, !lyrics.isEmpty, url?.contains("youtube.com/watch") == true,
+              UserDefaults.standard.object(forKey: "offset." + trackKey) == nil else { return }
+        let ld = lyricsDuration ?? 0
+        calibrating = true
+        calibrationStart = Date()
+        calibrationDeltas = []
+        calibrationKey = trackKey
+        Log.write("tự căn lời: bắt đầu (lời \(Int(ld))s, video \(Int(duration))s)")
+        send(.calibrateStart)
+    }
+
+    /// Thoát app giữa chừng: trả phụ đề YouTube về như cũ ngay (chạy đồng bộ).
+    func endCalibrationOnQuit() {
+        guard calibrating, let src = source else { return }
+        calibrating = false
+        MediaSources.send(.calibrateStop, to: src)
+    }
+
+    private func stopCalibration(_ reason: String) {
+        guard calibrating else { return }
+        calibrating = false
+        Log.write("tự căn lời: dừng — \(reason)")
+        send(.calibrateStop)
+    }
+
+    /// Mỗi câu phụ đề mới: tìm câu lời khớp chữ nhất (gần nhất về thời gian nếu điệp khúc lặp),
+    /// ghi độ lệch. Đủ 4 câu và các độ lệch gần nhau thì đặt độ lệch cho bài.
+    private func feedCues(_ cues: [(time: Double, text: String)]) {
+        guard trackKey == calibrationKey else { stopCalibration("đổi bài"); return }
+        if Date().timeIntervalSince(calibrationStart) > 120 { stopCalibration("hết 120 giây chưa khớp được"); return }
+        for cue in cues {
+            let ct = Set(Match.norm(cue.text).split(separator: " ").map(String.init))
+            guard ct.count >= 2 else { continue }
+            var best: Double?
+            for ln in lyrics {
+                let lt = Match.norm(ln.text).split(separator: " ").map(String.init)
+                guard lt.count >= 3 else { continue }
+                let hit = Double(lt.filter { ct.contains($0) }.count) / Double(lt.count)
+                // Phụ đề tự động (nhận dạng giọng hát) hay sai chữ: câu dài chỉ cần trùng nửa số từ;
+                // các độ lệch vẫn phải gần nhau mới được dùng nên ghép nhầm lẻ tẻ không làm hỏng kết quả
+                guard hit >= (lt.count >= 4 ? 0.5 : 0.6) else { continue }
+                let d = ln.time + lyricOffset - cue.time
+                if abs(d) < 90, best.map({ abs(d) < abs($0) }) ?? true { best = d }
+            }
+            if let best { calibrationDeltas.append(best) }
+        }
+        guard calibrationDeltas.count >= 4 else { return }
+        let sorted = calibrationDeltas.sorted()
+        let median = sorted[sorted.count / 2]
+        let spread = sorted.map { abs($0 - median) }.sorted()[sorted.count / 2]
+        guard spread < 0.7 else {
+            if calibrationDeltas.count > 12 { stopCalibration("độ lệch không ổn định") }
+            return
+        }
+        // Lời đang sớm `median` giây so với giọng hát → cho lời chạy trễ đúng chừng đó
+        let newOffset = lyricOffset - median
+        if abs(median) > 0.25 {
+            lyricOffset = newOffset
+            UserDefaults.standard.set(lyricOffset, forKey: "offset." + trackKey)
+        }
+        autoOffset = lyricOffset
+        stopCalibration(String(format: "đã căn, lệch %.2fs (từ %d câu)", -median, calibrationDeltas.count))
     }
 
     // MARK: Chỉnh lệch lời (vuốt trên Touch Bar)
@@ -262,6 +363,7 @@ final class NowPlaying: ObservableObject {
             case .playPause: anchorPosition = position(); anchorDate = Date(); isPlaying.toggle()
             case .restart, .previous: anchorPosition = 0; anchorDate = Date()
             case .next: anchorPosition = duration - 0.5; anchorDate = Date()
+            case .calibrateStart, .calibrateStop: break
             }
             return
         }
@@ -272,7 +374,7 @@ final class NowPlaying: ObservableObject {
             anchorPosition = position(); anchorDate = Date(); isPlaying.toggle()
         case .restart:
             anchorPosition = 0; anchorDate = Date()
-        case .next, .previous:
+        case .next, .previous, .calibrateStart, .calibrateStop:
             break
         }
         pollQueue.async { MediaSources.send(cmd, to: source) }

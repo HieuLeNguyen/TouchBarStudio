@@ -10,6 +10,8 @@ enum Bar {
     static let dim = Color(white: 0.30)
     /// 30 khung hình/giây: đủ mượt trên Touch Bar mà chỉ tốn nửa CPU so với 60.
     static let frame: Double = 1 / 30
+    /// Vùng chữ vẽ 60 hình/giây để chữ sáng dần và chữ trượt thật mượt.
+    static let textFrame: Double = 1 / 60
 }
 
 /// Trạng thái riêng của giao diện (icon hiện lên khi chạm đĩa, góc xoay đĩa).
@@ -21,6 +23,20 @@ final class BarUI: ObservableObject {
     private var flashTask: Task<Void, Never>?
     /// Đang chỉnh lệch lời thì góc phải hiện độ lệch thay cho thời gian.
     @Published var showOffsetUntil = Date.distantPast
+    /// Kiểu hiển thị đang dùng (do AppDelegate quyết định: tự động hoặc người dùng vuốt chọn).
+    @Published var mode: DisplayMode = .lyrics
+    /// Tên chế độ hiện thoáng qua sau khi vuốt đổi.
+    @Published var toast: DisplayMode?
+    private var toastTask: Task<Void, Never>?
+
+    func showToast(_ m: DisplayMode) {
+        toastTask?.cancel()
+        toast = m
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1100))
+            if !Task.isCancelled { self?.toast = nil }
+        }
+    }
 
     // Góc xoay cộng dồn, chỉ tăng khi đang phát để đĩa dừng đúng chỗ
     private var spinBase: Double = 0
@@ -51,15 +67,43 @@ final class BarUI: ObservableObject {
 struct LyricsBarView: View {
     @ObservedObject var np: NowPlaying
     @ObservedObject var ui: BarUI
+    @ObservedObject var code: CodeWatcher
     let meter: AudioMeter
 
     var body: some View {
         HStack(spacing: Bar.gap) {
-            VinylDisc(np: np, ui: ui)
-            LyricsLane(np: np, ui: ui)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            LevelMeter(np: np, ui: ui, meter: meter)
-            EndSlot(np: np, ui: ui)
+            // Đĩa than vẫn ở đó khi đang có nhạc (chạm/vuốt để điều khiển nhạc cả lúc gõ code)
+            if np.hasTrack {
+                VinylDisc(np: np, ui: ui)
+            }
+            ZStack {
+                Group {
+                    switch ui.mode {
+                    case .code:
+                        HStack(spacing: Bar.gap) {
+                            CodeLane(code: code, ui: ui).frame(maxWidth: .infinity, alignment: .leading)
+                            CodeInfo(code: code)
+                        }
+                    case .clock:
+                        ClockLane(ui: ui)
+                    case .lyrics:
+                        HStack(spacing: Bar.gap) {
+                            LyricsLane(np: np, ui: ui)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            LevelMeter(np: np, ui: ui, meter: meter)
+                            EndSlot(np: np, ui: ui)
+                        }
+                    }
+                }
+                .id(ui.mode)
+                .transition(.asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top)))
+                if let t = ui.toast {
+                    ModeToast(mode: t).transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+            }
+            .animation(.smooth(duration: 0.5), value: ui.mode)
+            .animation(.smooth(duration: 0.25), value: ui.toast)
+            .clipped()
             Image(systemName: "chevron.compact.right")
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Color(white: 0.45))
@@ -160,7 +204,7 @@ struct LyricsLane: View {
 
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: Bar.frame, paused: !ui.active)) { ctx in
+            TimelineView(.animation(minimumInterval: Bar.textFrame, paused: !ui.active)) { ctx in
                 let slot = locate(np.lyricsPosition(at: ctx.date))
                 ZStack(alignment: .leading) {
                     content(slot, width: geo.size.width, date: ctx.date)
@@ -168,7 +212,7 @@ struct LyricsLane: View {
                         .transition(.asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top)))
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
-                .animation(.spring(response: 0.62, dampingFraction: 0.78), value: slot.id)
+                .animation(.smooth(duration: 0.5), value: slot.id)
             }
         }
         .clipped()
@@ -265,9 +309,11 @@ struct LyricLineView: View {
             let w = dim.measure(in: CGSize(width: .infinity, height: size.height)).width
             let overflow = max(0, w - size.width)
             let shift = overflow > 0 ? min(overflow, max(0, w * fraction - size.width * 0.65)) : 0
-            let origin = CGPoint(x: -shift, y: size.height / 2)
+            // Làm tròn theo điểm ảnh Touch Bar (2x) để chữ không rung khi trượt
+            let x = -(shift * 2).rounded() / 2
+            let origin = CGPoint(x: x, y: (size.height / 2).rounded())
             g.draw(dim, at: origin, anchor: .leading)
-            g.clip(to: Path(CGRect(x: -shift, y: 0, width: w * fraction, height: size.height)))
+            g.clip(to: Path(CGRect(x: x, y: 0, width: w * fraction, height: size.height)))
             g.draw(lit, at: origin, anchor: .leading)
         }
         .frame(width: available, height: Bar.height)
@@ -362,7 +408,7 @@ struct EndSlot: View {
                         .transition(.asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top)))
                 }
             }
-            .animation(.spring(response: 0.55, dampingFraction: 0.78), value: mode)
+            .animation(.smooth(duration: 0.45), value: mode)
         }
         .frame(width: 168, height: Bar.height, alignment: .trailing)
         .clipped()

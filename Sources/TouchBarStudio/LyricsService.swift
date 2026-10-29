@@ -10,7 +10,7 @@ struct LyricLine: Equatable, Codable {
 /// - NetEase Music: có nhiều nhạc Việt và châu Á, dùng khi LRCLIB không có hoặc lỗi.
 /// Lời tìm được lưu vào ~/Library/Caches để lần sau mở lại không phải tải.
 actor LyricsService {
-    private struct Entry: Codable { var lines: [LyricLine]; var swapped: Bool }
+    private struct Entry: Codable { var lines: [LyricLine]; var swapped: Bool; var duration: Double? }
     private var cache: [String: Entry] = [:]
     private var lrclibPausedUntil = Date.distantPast
     private let session: URLSession = {
@@ -29,6 +29,8 @@ actor LyricsService {
         var failed: Bool
         /// Bản lời khớp khi đảo tên bài và ca sĩ: tên đang hiện bị ngược, cần đổi lại.
         var swapped = false
+        /// Độ dài của bản lời được chọn, để biết có khớp với video không.
+        var matchedDuration: Double? = nil
     }
 
     /// Một bản lời ứng viên: biết độ dài trước, lời có thể phải tải thêm (NetEase).
@@ -47,7 +49,7 @@ actor LyricsService {
         let key = "\(artist.lowercased())|\(title.lowercased())|\(Int(duration / 5))"
         if let hit = cache[key] ?? readDisk(key) {
             cache[key] = hit
-            return Result(lines: hit.lines, failed: false, swapped: hit.swapped)
+            return Result(lines: hit.lines, failed: false, swapped: hit.swapped, matchedDuration: hit.duration)
         }
 
         var candidates: [Candidate] = []
@@ -65,6 +67,7 @@ actor LyricsService {
 
         var lines: [LyricLine] = []
         var swapped = false
+        var matched: Double?
         var used = "-"
         // Video Việt hay đặt "TÊN BÀI - CA SĨ" nên chấp nhận cả khi tên bài và ca sĩ bị đảo
         func fits(_ c: Candidate) -> (ok: Bool, artistOK: Bool) {
@@ -96,6 +99,7 @@ actor LyricsService {
                 if lines.count >= 4 {
                     used = "\(c.source) \(Int(c.duration))s \"\(c.name)\" / \(c.artist)"
                     swapped = !Match.title(title, c.name) && Match.title(artist, c.name)
+                    matched = c.duration
                     break
                 }
             }
@@ -106,11 +110,11 @@ actor LyricsService {
         let failed = lines.isEmpty && lrclib == nil && (neteaseFailed || candidates.isEmpty)
         Log.write("lyrics '\(artist)' / '\(title)' dur=\(Int(duration)) candidates=\(candidates.count) dùng=\(used) lines=\(lines.count)\(failed ? " (server lỗi, sẽ thử lại)" : "")")
         if !lines.isEmpty {
-            let entry = Entry(lines: lines, swapped: swapped)
+            let entry = Entry(lines: lines, swapped: swapped, duration: matched)
             cache[key] = entry
             writeDisk(key, entry)
         }
-        return Result(lines: lines, failed: failed, swapped: swapped)
+        return Result(lines: lines, failed: failed, swapped: swapped, matchedDuration: matched)
     }
 
     // MARK: LRCLIB
@@ -248,7 +252,7 @@ actor LyricsService {
         guard let d = try? Data(contentsOf: file(key)) else { return nil }
         if let e = try? JSONDecoder().decode(Entry.self, from: d) { return e }
         // File lưu bởi bản cũ chỉ có danh sách câu
-        return (try? JSONDecoder().decode([LyricLine].self, from: d)).map { Entry(lines: $0, swapped: false) }
+        return (try? JSONDecoder().decode([LyricLine].self, from: d)).map { Entry(lines: $0, swapped: false, duration: nil) }
     }
 
     private func writeDisk(_ key: String, _ entry: Entry) {
