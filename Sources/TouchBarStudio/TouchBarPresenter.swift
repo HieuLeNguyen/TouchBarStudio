@@ -57,6 +57,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             NSTouchBar.perform(sel, with: touchBar)
         }
         isPresented = false
+        // Trả Touch Bar xong thì báo lại để nút đĩa còn trên Control Strip
+        DFR.setControlStripPresence?(Self.trayID.rawValue as CFString, true)
     }
 
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {

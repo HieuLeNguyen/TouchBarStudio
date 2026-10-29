@@ -64,6 +64,11 @@ actor LyricsService {
         if !closeMatch {
             if let n = await neteaseCandidates(title: title, artist: artist) { candidates += n } else { neteaseFailed = true }
         }
+        // Vẫn chưa có bản khớp sát (hoặc LRCLIB đang quá tải): hỏi thêm Kugou
+        let closeNow = candidates.contains { c in
+            abs(c.duration - duration) <= 3 && (Match.title(title, c.name) || (!artist.isEmpty && Match.title(artist, c.name)))
+        }
+        if !closeNow || lrclib == nil { candidates += await kugouCandidates(title: title, artist: artist, duration: duration) }
 
         var lines: [LyricLine] = []
         var swapped = false
@@ -107,7 +112,9 @@ actor LyricsService {
         if lines.count < 4 { lines = [] }
 
         // Chỉ thử lại khi không nguồn nào trả lời được, không phải khi bài thật sự không có lời
-        let failed = lines.isEmpty && lrclib == nil && (neteaseFailed || candidates.isEmpty)
+        // LRCLIB (nguồn lớn nhất) không trả lời được mà chưa có lời: báo để thử lại sau, máy chủ có thể hồi
+        let failed = lines.isEmpty && lrclib == nil
+        _ = neteaseFailed
         Log.write("lyrics '\(artist)' / '\(title)' dur=\(Int(duration)) candidates=\(candidates.count) dùng=\(used) lines=\(lines.count)\(failed ? " (server lỗi, sẽ thử lại)" : "")")
         if !lines.isEmpty {
             let entry = Entry(lines: lines, swapped: swapped, duration: matched)
@@ -128,7 +135,8 @@ actor LyricsService {
 
     /// nil nghĩa là LRCLIB lỗi/quá tải.
     private func lrclibCandidates(title: String, artist: String, duration: Double) async -> [Candidate]? {
-        guard Date() > lrclibPausedUntil else { return nil }
+        // Đang tạm nghỉ tìm kiếm (quá tải): vẫn thử lấy thẳng theo tên bài + ca sĩ
+        guard Date() > lrclibPausedUntil else { return await lrclibDirect(title: title, artist: artist, duration: duration) }
         var queries: [[URLQueryItem]] = [[.init(name: "q", value: artist.isEmpty ? title : "\(artist) \(title)")]]
         if !artist.isEmpty {
             queries.append([.init(name: "track_name", value: title), .init(name: "artist_name", value: artist)])
@@ -139,7 +147,11 @@ actor LyricsService {
         var out: [Candidate] = []
         var anyOK = false
         for q in queries {
-            guard let recs = await lrclibSearch(q) else { break }
+            guard let recs = await lrclibSearch(q) else {
+                // Tìm kiếm quá tải nhưng lấy thẳng theo tên bài + ca sĩ thường vẫn chạy
+                if let direct = await lrclibDirect(title: title, artist: artist, duration: duration) { out += direct; anyOK = true }
+                break
+            }
             anyOK = true
             for r in recs {
                 guard let lrc = r.syncedLyrics, !lrc.isEmpty, Match.notVariant(r.trackName ?? "", of: title) else { continue }
@@ -150,6 +162,64 @@ actor LyricsService {
             if out.contains(where: { abs($0.duration - duration) <= 3 && Match.title(title, $0.name) && Match.artist(artist, $0.artist) }) { break }
         }
         return anyOK ? out : nil
+    }
+
+    /// Lấy thẳng (cả hai chiều tên bài / ca sĩ). nil nếu không lấy được bản nào.
+    private func lrclibDirect(title: String, artist: String, duration: Double) async -> [Candidate]? {
+        guard !artist.isEmpty else { return nil }
+        for (t, a) in [(title, artist), (artist, title)] {
+            if let r = await lrclibGet(title: t, artist: a, duration: duration), let lrc = r.syncedLyrics, !lrc.isEmpty {
+                return [Candidate(source: "lrclib", name: r.trackName ?? t, artist: r.artistName ?? a, duration: r.duration ?? 0, load: { lrc })]
+            }
+        }
+        return nil
+    }
+
+    /// Lấy một bản lời theo đúng tên bài, ca sĩ, độ dài (đường khác với tìm kiếm, ít bị quá tải hơn).
+    private func lrclibGet(title: String, artist: String, duration: Double) async -> LrclibRecord? {
+        var c = URLComponents(string: "https://lrclib.net/api/get")!
+        c.queryItems = [.init(name: "track_name", value: title), .init(name: "artist_name", value: artist),
+                        .init(name: "duration", value: String(Int(duration.rounded())))]
+        guard let url = c.url, let (data, resp) = try? await session.data(from: url),
+              (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(LrclibRecord.self, from: data)
+    }
+
+    // MARK: Kugou
+
+    private struct KugouSearch: Decodable {
+        struct C: Decodable { let id: String; let accesskey: String; let song: String?; let singer: String?; let duration: Double? }
+        let candidates: [C]?
+    }
+
+    private struct KugouLyric: Decodable { let content: String? }
+
+    /// Kugou: mạnh về nhạc Hoa, Anh, có một phần nhạc Việt. Tìm theo "Ca sĩ - Tên bài" (kiểu khác thường trả rỗng).
+    private func kugouCandidates(title: String, artist: String, duration: Double) async -> [Candidate] {
+        var out: [Candidate] = []
+        let keywords = artist.isEmpty ? [title] : ["\(artist) - \(title)", "\(title) - \(artist)", title]
+        for k in keywords {
+            var c = URLComponents(string: "https://lyrics.kugou.com/search")!
+            c.queryItems = [.init(name: "ver", value: "1"), .init(name: "man", value: "yes"), .init(name: "client", value: "pc"),
+                            .init(name: "keyword", value: k.precomposedStringWithCanonicalMapping),
+                            .init(name: "duration", value: String(Int(duration * 1000))), .init(name: "hash", value: "")]
+            guard let url = c.url, let (data, _) = try? await session.data(from: url),
+                  let res = try? JSONDecoder().decode(KugouSearch.self, from: data) else { continue }
+            for r in res.candidates ?? [] where Match.notVariant(r.song ?? "", of: title) {
+                out.append(Candidate(source: "kugou", name: r.song ?? "", artist: r.singer ?? "", duration: (r.duration ?? 0) / 1000,
+                                     load: { [session] in
+                    var d = URLComponents(string: "https://lyrics.kugou.com/download")!
+                    d.queryItems = [.init(name: "ver", value: "1"), .init(name: "client", value: "pc"), .init(name: "id", value: r.id),
+                                    .init(name: "accesskey", value: r.accesskey), .init(name: "fmt", value: "lrc"), .init(name: "charset", value: "utf8")]
+                    guard let u = d.url, let (data, _) = try? await session.data(from: u),
+                          let l = try? JSONDecoder().decode(KugouLyric.self, from: data), let b64 = l.content,
+                          let raw = Data(base64Encoded: b64) else { return nil }
+                    return String(data: raw, encoding: .utf8)
+                }))
+            }
+            if !out.isEmpty { break }
+        }
+        return out
     }
 
     private func lrclibSearch(_ items: [URLQueryItem]) async -> [LrclibRecord]? {
@@ -196,6 +266,9 @@ actor LyricsService {
             .trimmingCharacters(in: .whitespaces) ?? ""
         var queries = [title + " " + firstArtist, title]
         if !firstArtist.isEmpty { queries.append(firstArtist + " " + title.components(separatedBy: CharacterSet(charactersIn: ",&/")).first!) }
+        // NetEase dùng chữ giản thể: tên phồn thể (YouTube Đài Loan, Hồng Kông) tìm thêm bằng giản thể
+        let simplified = queries.map(Match.simplified).filter { !queries.contains($0) }
+        queries = simplified + queries
 
         var out: [Candidate] = []
         var anyOK = false
@@ -238,7 +311,7 @@ actor LyricsService {
     // MARK: Lưu trên đĩa
 
     private var cacheDir: URL {
-        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio/lyrics-v2")
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("TouchBarStudio/lyrics-v3")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }

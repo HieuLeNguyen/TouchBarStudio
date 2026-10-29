@@ -13,6 +13,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/TouchBarStudio "$APP/Contents/MacOS/"
 cp Support/Info.plist "$APP/Contents/"
+# Nền có sẵn (video + ảnh xem trước)
+cp -R Resources/Backgrounds "$APP/Contents/Resources/"
 codesign --force --sign "$SIGN_ID" "$APP" 2>/dev/null \
   || codesign --force --sign - "$APP"
 echo "Đã build: $PWD/$APP"

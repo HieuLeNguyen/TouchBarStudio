@@ -36,9 +36,37 @@ Lời có mốc thời gian lấy từ [LRCLIB](https://lrclib.net). Bài không
 
 | Vùng | Thao tác |
 |---|---|
-| Đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: đổi kiểu hiển thị Lời bài hát → Code → Đồng hồ (menu **Vuốt từ phải sang trái** để đổi thành bài tiếp) |
-| Đo âm + thời gian | Kéo ngang: chỉnh lệch lời 0,5s mỗi bước |
+| Đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: chế độ kế tiếp (đổi trong **Cài đặt → Cử chỉ**) |
+| Đo âm + thời gian | Kéo ngang: chỉnh lệch lời 0,5s mỗi bước (chỉ khi hiện lời) |
+| Cả thanh, ở Đồng hồ / Code | Vuốt sang trái: chế độ kế tiếp · Vuốt sang phải: chế độ trước |
 | `›` mép phải | Trả lại Touch Bar mặc định (nút đĩa trên Control Strip để mở lại) |
+
+Mở lại thanh custom khi đang ở Touch Bar gốc: chạm **nút đĩa** trên Control Strip, bấm **⌃⌥T**, hoặc menu đĩa → **Hiện trên Touch Bar** → chọn chế độ. Mở tay thì thanh giữ nguyên kể cả khi không nghe nhạc hay gõ code.
+
+## Cài đặt
+
+Menu đĩa trên thanh menu → **Cài đặt…** (⌘,). Khung xem trước Touch Bar ghim ở đầu mọi trang.
+
+- **Tổng quan / Thứ tự hiển thị**: bật tắt từng chế độ, xếp ưu tiên khi vừa nghe nhạc vừa gõ code, giữ đồng hồ khi rảnh.
+- **Lời bài hát / Code / Đồng hồ**: chỉnh lệch lời, ẩn hiện đĩa, đo âm, bài tiếp theo, tự căn lời, vạch giây.
+- **Nền**: 6 video có sẵn (Pexels, `Resources/Backgrounds`) hoặc ảnh/video của bạn (chép vào `~/Library/Application Support/TouchBarStudio/Backgrounds`), chỉnh độ tối phủ.
+- **Cử chỉ / Nguồn phát / Quyền truy cập**.
+- **Linh vật Claude**: khi ứng dụng Claude hoặc Claude Code đang trả lời (nhận biết qua CPU, không cần quyền), Mochi chạy trên Touch Bar cùng thời gian đã nghĩ, xong thì nhảy mừng rồi trả lại chế độ trước.
+- **Tập trung & nghỉ**: Pomodoro trên Touch Bar với các mẫu (Pomodoro, Làm sâu, 52/17, Nhịp 90 phút, Khởi động) hoặc tự đặt; biểu đồ một vòng, điểm hợp lý 0–100% kèm chẩn đoán (làm quá dài, nghỉ quá ít/nhiều, phiên quá ngắn dễ gián đoạn), nút tự tính; thống kê thực tế hôm nay (gián đoạn, bỏ qua nghỉ, tỉ lệ nghỉ). Chạm để bắt đầu / tạm dừng, chạm 2 lần để bỏ qua giai đoạn; menu đĩa → Tập trung.
+- **Linh vật**: Mochi, Bơ, Mây, Bíp, Lửa, Bọt, hoặc làm từ ảnh của bạn (tự tách chủ thể, thu thành pixel 14×10).
+- **Sticker Studio**: chọn ảnh → tự tách chủ thể (Vision) → viền + chữ → dán lên nền Touch Bar, kéo chọn vị trí.
+- **Hiệu ứng**: kiểu chuyển cảnh (lật hộp / trượt / mờ), hạt sáng, nền theo nhịp trống.
+- **Nền của bạn**: kéo khung trên ảnh gốc để chọn vùng hiện trên Touch Bar, phóng to tới 6 lần; nút xoá (vào Thùng rác); kiểu **băng chuyền ảnh** chạy các ảnh nối đuôi thành vòng, độ rộng tự chia theo số ảnh.
+
+Vùng vẽ được của Touch Bar (MacBook Pro 13") là 2008×60 px = 1004×30 điểm; viền đen quanh thanh là viền kính phần cứng, nằm ngoài vùng hiển thị.
+
+## Kiểm thử
+
+```
+./Tests/run.sh
+```
+
+Chạy ~180 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa ngữ, live, remix), so khớp lời, đọc LRC, lọc thể loại, căn lời theo phụ đề (mô phỏng MV, live chậm/nhanh, đoạn nói giữa bài, hát lại điệp khúc, phụ đề nhiễu, sai ngôn ngữ, tiếng Trung/Nhật/Hàn), chọn nguồn khi nhiều nơi phát, chọn chế độ, vuốt, nhận biết Claude, tô màu code.
 
 ## Cấu trúc
 
@@ -48,3 +76,8 @@ Lời có mốc thời gian lấy từ [LRCLIB](https://lrclib.net). Bài không
 - `NowPlaying` — trạng thái chung, nội suy vị trí phát cho chữ chạy mượt.
 - `AudioMeter` — thanh đo âm từ Core Audio process tap + FFT.
 - `LyricsBarView` — giao diện SwiftUI: đĩa than, lời lật hộp, đo âm, thời gian/bài tiếp.
+- `Settings` — cấu hình người dùng (UserDefaults); `SettingsView` — cửa sổ cài đặt.
+- `BackdropView` — nền ảnh/video cắt theo vùng chọn (`contentsRect`), video vẽ từng khung qua IOSurface; hạt sáng, nền theo nhịp, sticker.
+- `LyricAligner` — căn lời theo phụ đề (độ lệch + tốc độ); `Rules` — chọn nguồn, chọn chế độ, vuốt.
+- `ClaudeWatcher` / `ClaudeView` — nhận biết Claude đang trả lời, linh vật chạy; `Mascot` — bộ linh vật pixel.
+- `FocusView` — Pomodoro; `Sticker` / `SubjectLift` — tách chủ thể, làm sticker; `LibraryPages` — các trang Thư viện.

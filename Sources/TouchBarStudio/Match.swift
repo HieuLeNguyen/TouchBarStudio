@@ -4,11 +4,17 @@ import Foundation
 enum Match {
     /// Chữ thường, bỏ dấu (kể cả đ), bỏ phần trong ngoặc, chỉ giữ chữ và số.
     static func norm(_ s: String) -> String {
-        var t = s.lowercased().replacingOccurrences(of: "đ", with: "d")
+        var t = simplified(s).lowercased().replacingOccurrences(of: "đ", with: "d")
         t = t.replacingOccurrences(of: #"[\(\[【].*?[\)\]】]"#, with: " ", options: .regularExpression)
         t = t.folding(options: .diacriticInsensitive, locale: nil)
         t = t.replacingOccurrences(of: #"[^a-z0-9\p{L}]+"#, with: " ", options: .regularExpression)
         return t.split(separator: " ").joined(separator: " ")
+    }
+
+    /// Chữ Hán phồn thể → giản thể (告白氣球 → 告白气球), để so với kho lời dùng giản thể. Chuỗi không có chữ Hán giữ nguyên.
+    static func simplified(_ s: String) -> String {
+        guard s.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) else { return s }
+        return s.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? s
     }
 
     private static func tokens(_ s: String) -> Set<String> {
@@ -67,9 +73,11 @@ enum Match {
 
     /// Bỏ bản remix/cover/beat… khi bài đang phát không phải bản đó.
     static func notVariant(_ candidate: String, of query: String) -> Bool {
-        let c = candidate.lowercased(), q = query.lowercased()
+        let c = simplified(candidate).lowercased(), q = simplified(query).lowercased()
         return ["remix", "cover", "instrumental", "beat", "karaoke", "sped up", "slowed", "acoustic", "live", "lofi", "lo-fi",
-                "concert", "edition", "piano", "guitar", "orchestra", "unplugged"]
+                "concert", "edition", "piano", "guitar", "orchestra", "unplugged",
+                // Bản biến thể ghi bằng chữ Hán (đã chuyển giản thể): piano, nhạc nền, không lời, live, cover, DJ, nữ/nam
+                "钢琴", "伴奏", "纯音乐", "现场", "翻唱", "dj版", "女版", "男版", "吉他"]
             .allSatisfy { !c.contains($0) || q.contains($0) }
     }
 }

@@ -8,7 +8,7 @@ enum CodeColor {
     static let number = Color(red: 0.82, green: 0.75, blue: 0.41)
     static let type = Color(red: 0.36, green: 0.85, blue: 0.80)
     static let call = Color(red: 0.40, green: 0.69, blue: 1.0)
-    static let comment = Color(white: 0.45)
+    static var comment: Color { Color(white: Bar.backdropOn ? 0.68 : 0.45) }
     static let caret = Color(red: 0.40, green: 0.69, blue: 1.0)
 }
 
@@ -69,8 +69,9 @@ struct CodeLane: View {
             if let n = code.lineNumber {
                 Text("\(n)")
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color(white: 0.38))
+                    .foregroundStyle(Bar.subtle)
                     .frame(minWidth: 26, alignment: .trailing)
+                    .readable()
             }
             TimelineView(.animation(minimumInterval: Bar.textFrame, paused: !ui.active)) { ctx in
                 Canvas { g, size in draw(g, size, date: ctx.date) }
@@ -102,6 +103,8 @@ struct CodeLane: View {
     }
 
     private func draw(_ g: GraphicsContext, _ size: CGSize, date: Date) {
+        var g = g
+        g.readable()
         let font = Font.system(size: 14, weight: .regular, design: .monospaced)
         // Bỏ thụt lề đầu dòng cho đỡ tốn chỗ, nhớ số ký tự đã bỏ để đặt con trỏ đúng
         let indent = code.line.prefix { $0 == " " || $0 == "\t" }.count
@@ -139,11 +142,12 @@ struct CodeInfo: View {
         HStack(spacing: 8) {
             Text(code.language.label)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color(white: 0.55))
+                .foregroundStyle(Bar.subtle)
             Text(position)
                 .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white)
         }
+        .readable()
         .frame(width: 168, alignment: .trailing)
     }
 

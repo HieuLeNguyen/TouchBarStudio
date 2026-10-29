@@ -18,6 +18,8 @@ final class TouchHostingView: NSHostingView<AnyView> {
     var onSwipeLeft: (() -> Void)?
     /// Kéo ngang trên vùng đồng hồ: mỗi bước +-1 (sang phải = lời chạy trễ hơn).
     var onScrubStep: ((Int) -> Void)?
+    /// Vùng kéo chỉnh lệch lời có đang dùng không (chỉ khi hiện lời); không thì vùng đó vuốt như vùng nhạc.
+    var scrubEnabled: () -> Bool = { true }
 
     private enum Zone { case media, clock, none }
 
@@ -63,7 +65,7 @@ final class TouchHostingView: NSHostingView<AnyView> {
         lastX = x
         handled = false
         if x >= Bar.width - Bar.hideWidth - 4 { zone = .none; onHide?(); return }
-        if x >= Self.clockStart { zone = .clock; scrubAnchor = x; return }
+        if x >= Self.clockStart && scrubEnabled() { zone = .clock; scrubAnchor = x; return }
         zone = .media
     }
 

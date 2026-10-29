@@ -7,11 +7,29 @@ enum Bar {
     static let hideWidth: CGFloat = 26
     static let disc: CGFloat = 28
     static let gap: CGFloat = 10
-    static let dim = Color(white: 0.30)
+    /// Có nền ảnh/video không (Settings cập nhật). Có nền thì chữ thêm bóng và màu xám sáng hơn để dễ đọc.
+    nonisolated(unsafe) static var backdropOn = false
+    /// Màu chữ chưa hát / chữ phụ: trên nền đen thì xám tối, trên nền ảnh thì sáng hơn để khỏi chìm.
+    static var dim: Color { Color(white: backdropOn ? 0.62 : 0.30) }
+    static var subtle: Color { Color(white: backdropOn ? 0.75 : 0.42) }
     /// 30 khung hình/giây: đủ mượt trên Touch Bar mà chỉ tốn nửa CPU so với 60.
     static let frame: Double = 1 / 30
     /// Vùng chữ vẽ 60 hình/giây để chữ sáng dần và chữ trượt thật mượt.
     static let textFrame: Double = 1 / 60
+    /// Khoảng chừa ở hai đầu vùng chữ để nét chữ tràn và bóng chữ không bị cắt.
+    static let textInset: CGFloat = 3
+    /// Độ bo góc của hình, theo đường cong viền kính Touch Bar.
+    static let cornerRadius: CGFloat = 7
+    /// Kiểu chuyển cảnh (Settings cập nhật).
+    nonisolated(unsafe) static var transition: Settings.Transition = .cube
+    /// Chuyển cảnh giữa hai câu / hai chế độ theo cài đặt Hiệu ứng.
+    static var swap: AnyTransition {
+        switch transition {
+        case .cube: .asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top))
+        case .slide: .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .move(edge: .top).combined(with: .opacity))
+        case .fade: .opacity
+        }
+    }
 }
 
 /// Trạng thái riêng của giao diện (icon hiện lên khi chạm đĩa, góc xoay đĩa).
@@ -27,6 +45,18 @@ final class BarUI: ObservableObject {
     @Published var mode: DisplayMode = .lyrics
     /// Tên chế độ hiện thoáng qua sau khi vuốt đổi.
     @Published var toast: DisplayMode?
+    /// Kiểm tra mép: viền xanh ở rìa ngoài cùng vùng vẽ được, để phân biệt viền phần cứng với khoảng chừa.
+    @Published var edgeTest = false
+    private var edgeTask: Task<Void, Never>?
+
+    func showEdgeTest(seconds: Double = 20) {
+        edgeTask?.cancel()
+        edgeTest = true
+        edgeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            if !Task.isCancelled { self?.edgeTest = false }
+        }
+    }
     private var toastTask: Task<Void, Never>?
 
     func showToast(_ m: DisplayMode) {
@@ -69,16 +99,33 @@ struct LyricsBarView: View {
     @ObservedObject var ui: BarUI
     @ObservedObject var code: CodeWatcher
     let meter: AudioMeter
+    @ObservedObject var claude: ClaudeWatcher
+    @ObservedObject var focus: FocusTimer
+    @ObservedObject var settings = Settings.shared
 
     var body: some View {
         HStack(spacing: Bar.gap) {
             // Đĩa than vẫn ở đó khi đang có nhạc (chạm/vuốt để điều khiển nhạc cả lúc gõ code)
-            if np.hasTrack {
+            if np.hasTrack && settings.showDisc {
                 VinylDisc(np: np, ui: ui)
             }
             ZStack {
                 Group {
+                    if !settings.showText {
+                        // Tắt chữ: chỉ giữ thanh đo âm khi đang nghe nhạc
+                        if ui.mode == .lyrics && np.hasTrack && settings.showMeter {
+                            HStack { Spacer(); LevelMeter(np: np, ui: ui, meter: meter) }
+                        } else {
+                            Color.clear
+                        }
+                    } else {
                     switch ui.mode {
+                    case .code where !code.active && code.fileName.isEmpty:
+                        EmptyMode(icon: DisplayMode.code.icon, title: "Chưa gõ code",
+                                  detail: "Mở Xcode, VS Code, Cursor… và gõ, dòng đang gõ sẽ hiện ở đây")
+                    case .lyrics where !np.hasTrack:
+                        EmptyMode(icon: DisplayMode.lyrics.icon, title: "Chưa phát nhạc",
+                                  detail: "Phát trên YouTube, Spotify, SoundCloud, Zing MP3, Music… lời sẽ hiện ở đây")
                     case .code:
                         HStack(spacing: Bar.gap) {
                             CodeLane(code: code, ui: ui).frame(maxWidth: .infinity, alignment: .leading)
@@ -86,17 +133,22 @@ struct LyricsBarView: View {
                         }
                     case .clock:
                         ClockLane(ui: ui)
+                    case .claude:
+                        ClaudeLane(claude: claude, ui: ui)
+                    case .focus:
+                        FocusLane(focus: focus, ui: ui)
                     case .lyrics:
                         HStack(spacing: Bar.gap) {
                             LyricsLane(np: np, ui: ui)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            LevelMeter(np: np, ui: ui, meter: meter)
+                            if settings.showMeter { LevelMeter(np: np, ui: ui, meter: meter) }
                             EndSlot(np: np, ui: ui)
                         }
                     }
+                    }
                 }
-                .id(ui.mode)
-                .transition(.asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top)))
+                .id("\(ui.mode.rawValue)\(settings.showText)")
+                .transition(Bar.swap)
                 if let t = ui.toast {
                     ModeToast(mode: t).transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
@@ -112,7 +164,12 @@ struct LyricsBarView: View {
         }
         .padding(.leading, 8)
         .frame(width: Bar.width, height: Bar.height)
-        .background(Color.black)
+        .background(BarBackground(ui: ui, meter: meter))
+        // Bo góc theo độ cong của kính Touch Bar (tắt khi kiểm tra mép để thấy đúng rìa)
+        .clipShape(RoundedRectangle(cornerRadius: settings.edgeFade > 0 && !ui.edgeTest ? Bar.cornerRadius : 0, style: .continuous))
+        // Độ sáng: lớp tối phủ lên cả thanh (kể cả chữ)
+        .overlay { if settings.barBrightness < 1 { Color.black.opacity(1 - settings.barBrightness).allowsHitTesting(false) } }
+        .overlay { if ui.edgeTest { EdgeTest() } }
     }
 }
 
@@ -209,7 +266,7 @@ struct LyricsLane: View {
                 ZStack(alignment: .leading) {
                     content(slot, width: geo.size.width, date: ctx.date)
                         .id(slot.id)
-                        .transition(.asymmetric(insertion: .cube(from: .bottom), removal: .cube(from: .top)))
+                        .transition(Bar.swap)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
                 .animation(.smooth(duration: 0.5), value: slot.id)
@@ -227,7 +284,7 @@ struct LyricsLane: View {
             InstrumentalNotes(progress: p, date: date)
                 .frame(width: width, height: Bar.height, alignment: .leading)
         case .title:
-            LyricLineView(text: titleText, fraction: 1, available: width)
+            MarqueeText(text: titleText, available: width, date: date)
         }
     }
 
@@ -284,8 +341,9 @@ struct InstrumentalNotes: View {
                 let lit = min(1, max(0, progress * 3 - Double(k)))
                 Image(systemName: k == 1 ? "music.note" : "music.quarternote.3")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(white: 0.30 + 0.70 * lit))
+                    .foregroundStyle(Color(white: (Bar.backdropOn ? 0.62 : 0.30) + (Bar.backdropOn ? 0.38 : 0.70) * lit))
                     .scaleEffect(1 + 0.18 * lit)
+                    .readable()
                     .offset(y: -3 * sin(t * 4.2 + Double(k) * 0.9))
             }
         }
@@ -303,18 +361,71 @@ struct LyricLineView: View {
     // Vẽ bằng Canvas: chữ luôn đủ, không bao giờ bị SwiftUI cắt thành "…"
     var body: some View {
         Canvas { g, size in
+            var g = g
+            g.readable()
             let font = Font.system(size: 15, weight: .medium)
             let dim = g.resolve(Text(text).font(font).foregroundColor(Bar.dim))
             let lit = g.resolve(Text(text).font(font).foregroundColor(.white))
             let w = dim.measure(in: CGSize(width: .infinity, height: size.height)).width
-            let overflow = max(0, w - size.width)
-            let shift = overflow > 0 ? min(overflow, max(0, w * fraction - size.width * 0.65)) : 0
+            // Chừa mép để chữ đầu câu (và bóng của nó) không bị cắt sát đĩa than
+            let room = size.width - Bar.textInset * 2
+            let overflow = max(0, w - room)
+            let shift = overflow > 0 ? min(overflow, max(0, w * fraction - room * 0.65)) : 0
             // Làm tròn theo điểm ảnh Touch Bar (2x) để chữ không rung khi trượt
-            let x = -(shift * 2).rounded() / 2
+            let x = Bar.textInset - (shift * 2).rounded() / 2
             let origin = CGPoint(x: x, y: (size.height / 2).rounded())
             g.draw(dim, at: origin, anchor: .leading)
             g.clip(to: Path(CGRect(x: x, y: 0, width: w * fraction, height: size.height)))
             g.draw(lit, at: origin, anchor: .leading)
+        }
+        .frame(width: available, height: Bar.height)
+    }
+}
+
+/// Chữ chạy cho tên bài (khi chưa có lời): vừa chỗ thì đứng yên; dài thì dừng ở đầu để đọc,
+/// rồi chạy liền vòng sang trái, hai mép mờ dần để thấy còn chữ.
+enum Marquee {
+    static let speed: CGFloat = 32      // điểm mỗi giây
+    static let pause: Double = 2.2      // dừng ở đầu mỗi vòng
+    static let gap: CGFloat = 70        // khoảng cách giữa hết tên và đầu tên lặp lại
+
+    /// Độ dời sang trái tại thời điểm `t` (giây). 0 khi tên vừa chỗ.
+    static func shift(textWidth w: CGFloat, available: CGFloat, time t: Double) -> CGFloat {
+        guard w > available else { return 0 }
+        let travel = w + gap
+        let cycle = pause + Double(travel / speed)
+        let phase = t.truncatingRemainder(dividingBy: cycle)
+        return min(travel, CGFloat(max(0, phase - pause)) * speed)
+    }
+}
+
+struct MarqueeText: View {
+    let text: String
+    let available: CGFloat
+    let date: Date
+
+    var body: some View {
+        Canvas { g, size in
+            var g = g
+            g.readable()
+            let t = g.resolve(Text(text).font(.system(size: 15, weight: .medium)).foregroundColor(.white))
+            let w = t.measure(in: CGSize(width: .infinity, height: size.height)).width
+            let midY = (size.height / 2).rounded()
+            let room = size.width - Bar.textInset * 2
+            let shift = Marquee.shift(textWidth: w, available: room, time: date.timeIntervalSinceReferenceDate)
+            // Làm tròn theo điểm ảnh Touch Bar (2x) để chữ không rung khi chạy
+            let x = Bar.textInset - (shift * 2).rounded() / 2
+            g.draw(t, at: CGPoint(x: x, y: midY), anchor: .leading)
+            guard w > room else { return }
+            g.draw(t, at: CGPoint(x: x + w + Marquee.gap, y: midY), anchor: .leading)
+            // Tên dài: mép phải luôn mờ dần, mép trái mờ khi chữ đã chạy khỏi đầu
+            g.blendMode = .destinationOut
+            g.fill(Path(CGRect(x: size.width - 18, y: 0, width: 18, height: size.height)),
+                   with: .linearGradient(Gradient(colors: [.clear, .black]), startPoint: CGPoint(x: size.width - 18, y: 0), endPoint: CGPoint(x: size.width, y: 0)))
+            if shift > 0 && shift < w + Marquee.gap {
+                g.fill(Path(CGRect(x: 0, y: 0, width: 14, height: size.height)),
+                       with: .linearGradient(Gradient(colors: [.black, .clear]), startPoint: .zero, endPoint: CGPoint(x: 14, y: 0)))
+            }
         }
         .frame(width: available, height: Bar.height)
     }
@@ -367,6 +478,7 @@ struct LevelMeter: View {
                 }
             }
             .frame(height: 20, alignment: .bottom)
+            .readable()
         }
     }
 
@@ -394,7 +506,7 @@ struct EndSlot: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
             let pos = np.position(at: ctx.date)
-            let showNext = np.nextTitle != nil && np.duration > 0 && pos / np.duration > 0.8
+            let showNext = Settings.shared.showUpNext && np.nextTitle != nil && np.duration > 0 && pos / np.duration > 0.8
             let mode: Mode = ctx.date < ui.showOffsetUntil ? .offset : (showNext ? .next : .time)
             ZStack(alignment: .trailing) {
                 if mode == .offset {
@@ -409,6 +521,7 @@ struct EndSlot: View {
                 }
             }
             .animation(.smooth(duration: 0.45), value: mode)
+            .readable()
         }
         .frame(width: 168, height: Bar.height, alignment: .trailing)
         .clipped()
@@ -428,7 +541,7 @@ struct EndSlot: View {
     private func timeLabel(_ pos: Double) -> some View {
         HStack(spacing: 0) {
             Text(fmt(pos)).foregroundStyle(.white)
-            Text(" / " + fmt(np.duration)).foregroundStyle(Color(white: 0.42))
+            Text(" / " + fmt(np.duration)).foregroundStyle(Bar.subtle)
         }
         .font(.system(size: 13, weight: .medium, design: .monospaced))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -442,7 +555,7 @@ struct EndSlot: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Tiếp theo · -" + fmt(remaining))
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color(white: 0.55))
+                    .foregroundStyle(Bar.subtle)
                 Text(np.nextTitle ?? "")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.white)
@@ -456,5 +569,47 @@ struct EndSlot: View {
         guard s.isFinite, s >= 0 else { return "0:00" }
         let v = Int(s)
         return "\(v / 60):" + String(format: "%02d", v % 60)
+    }
+}
+
+// MARK: Chữ dễ đọc trên nền sáng
+
+extension GraphicsContext {
+    /// Thêm bóng đen quanh mọi thứ vẽ sau đó (chỉ khi có nền ảnh/video).
+    mutating func readable() {
+        guard Bar.backdropOn else { return }
+        addFilter(.shadow(color: .black.opacity(0.95), radius: 1.2))
+        addFilter(.shadow(color: .black.opacity(0.7), radius: 3.5))
+    }
+}
+
+extension View {
+    /// Bóng đen quanh chữ SwiftUI khi có nền ảnh/video.
+    func readable() -> some View {
+        shadow(color: .black.opacity(Bar.backdropOn ? 0.95 : 0), radius: 1.2)
+            .shadow(color: .black.opacity(Bar.backdropOn ? 0.7 : 0), radius: 3.5)
+    }
+}
+
+/// Viền xanh 1 điểm sát rìa vùng vẽ được + dấu ở 4 góc + thước đo 10 điểm ở hai đầu.
+struct EdgeTest: View {
+    var body: some View {
+        Canvas { g, size in
+            let green = Color(red: 0.2, green: 1, blue: 0.3)
+            g.stroke(Path(CGRect(x: 0.5, y: 0.5, width: size.width - 1, height: size.height - 1)), with: .color(green), lineWidth: 1)
+            for (x, y) in [(0.0, 0.0), (size.width - 6, 0.0), (0.0, size.height - 6), (size.width - 6, size.height - 6)] {
+                g.fill(Path(CGRect(x: x, y: y, width: 6, height: 6)), with: .color(.white))
+            }
+            // Vạch mỗi 10 điểm từ hai đầu để ước lượng phần bị che (nếu có)
+            for i in 1...5 {
+                let h: CGFloat = i % 5 == 0 ? 10 : 5
+                g.fill(Path(CGRect(x: CGFloat(i) * 10, y: size.height / 2 - h / 2, width: 1, height: h)), with: .color(green))
+                g.fill(Path(CGRect(x: size.width - 1 - CGFloat(i) * 10, y: size.height / 2 - h / 2, width: 1, height: h)), with: .color(green))
+            }
+            let label = g.resolve(Text("Vùng vẽ được: \(Int(size.width))×\(Int(size.height)) điểm · viền xanh = mép ngoài cùng")
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(green))
+            g.draw(label, at: CGPoint(x: size.width / 2, y: size.height / 2), anchor: .center)
+        }
+        .allowsHitTesting(false)
     }
 }
