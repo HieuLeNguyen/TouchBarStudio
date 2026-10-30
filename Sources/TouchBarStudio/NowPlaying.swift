@@ -43,7 +43,8 @@ final class NowPlaying: ObservableObject {
     }
 
     /// Chế độ demo (--demo): bài giả với lời mẫu để xem hiệu ứng mà không cần mở nhạc.
-    func startDemo() {
+    /// Có `title` (--demo-title, --demo-artist): bài đó không kèm lời, thanh hiện tên bài như bài chưa có lời đồng bộ.
+    func startDemo(title customTitle: String? = nil, artist customArtist: String? = nil) {
         let sample = ["Đây là câu demo đầu tiên trên Touch Bar", "Chữ trắng sáng dần theo từng nhịp",
                       "Câu mới lật lên từ mặt dưới khối hộp", "",
                       "Một câu thật dài để thử chữ tự trượt sang trái khi hát quá chỗ trống còn lại trên thanh",
@@ -51,6 +52,9 @@ final class NowPlaying: ObservableObject {
         title = "Bản demo"; artist = "TouchBar Studio"; duration = 26
         lyrics = sample.enumerated().map { LyricLine(time: 1 + Double($0.offset) * 3.4, text: $0.element) }
         nextTitle = "Bài tiếp theo (demo)"
+        if let customTitle {
+            title = customTitle; artist = customArtist ?? ""; lyrics = []; nextTitle = nil; duration = 200
+        }
         hasTrack = true; isPlaying = true; lastPlayingDate = .distantFuture
         anchorPosition = 0; anchorDate = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in

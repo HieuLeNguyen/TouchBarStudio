@@ -36,7 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         setupStatusItem()
         registerHotKey()
-        if CommandLine.arguments.contains("--demo") { np.startDemo() } else { np.start() }
+        let args = CommandLine.arguments
+        func arg(_ name: String) -> String? { args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+        if args.contains("--demo") { np.startDemo(title: arg("--demo-title"), artist: arg("--demo-artist")) } else { np.start() }
         code.start()
         claude.start()
         // Đổi giai đoạn tập trung / nghỉ: hiện chế độ Tập trung và báo tên giai đoạn
@@ -177,6 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         s["presented"] = presenter.isPresented
         s["mode"] = ui.mode.rawValue
         s["claude"] = "\(claude.state)"
+        s["userHidden"] = userHidden
+        s["manualMode"] = manualMode?.rawValue ?? "-"
         // Ghi đĩa chỉ khi trạng thái đổi (hoặc 10 giây một lần), không ghi mỗi giây: đỡ đánh thức ổ đĩa
         var bare = s
         bare["position"] = nil

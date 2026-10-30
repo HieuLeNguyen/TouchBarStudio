@@ -1,12 +1,87 @@
 # TouchBar Studio
 
-Hiện lời bài hát kiểu karaoke trên Touch Bar (MacBook Pro M2 13").
+Biến Touch Bar của MacBook Pro thành một dải màn hình sống: lời bài hát chạy kiểu karaoke, đồng hồ,
+dòng code đang gõ, bộ đếm tập trung, và linh vật pixel chạy mỗi khi Claude đang trả lời —
+trên nền video, ảnh của bạn hoặc nền chủ đề vẽ bằng code.
+
+![Lời bài hát chạy kiểu karaoke trên nền mưa rơi, đĩa than xoay, thanh đo âm theo nhạc](docs/images/bar-lyrics-rain.png)
+
+## Điểm nổi bật
+
+### 🎤 Lời bài hát karaoke, tự đồng bộ
+
+- Tự nhận bài đang phát từ YouTube, YouTube Music, Spotify, SoundCloud, Zing MP3, NhacCuaTui, Apple Music…
+  rồi tìm lời có mốc thời gian, tô màu chữ chạy theo giọng hát với mép chuyển mềm.
+- **Tự căn lời theo phụ đề YouTube**: đo lời sớm/trễ và cả tốc độ (bản live, remix hát nhanh/chậm hơn).
+- Lệch thì kéo ngang trên Touch Bar để chỉnh; app nhớ độ lệch riêng cho từng bài.
+- Đĩa than xoay, thanh đo âm theo nhạc thật (Core Audio), báo trước bài tiếp theo.
+- Nhiều tab cùng phát? App chọn đúng nguồn như "Đang phát" của macOS, video game/vlog bị bỏ qua.
+
+Bài chưa có lời đồng bộ (bản remix, mashup…) thì thanh hiện tên bài · ca sĩ, chữ dài tự chạy ngang:
+
+![Tên bài đang phát, không nền](docs/images/bar-title-plain.png)
+![Bản remix đang phát trên nền Lụa tím](docs/images/bar-title-remix.png)
+
+<sub>Lời trong ảnh minh hoạ là bài demo có sẵn trong app (`--demo`); hai ảnh tên bài chụp bằng
+`--demo --demo-title "…" --demo-artist "…"`.</sub>
+
+### 🤖 Linh vật chạy khi Claude đang nghĩ
+
+Khi ứng dụng Claude hoặc Claude Code đang trả lời, một linh vật pixel chạy dọc Touch Bar kèm thời gian đã nghĩ,
+xong thì nhảy mừng. 15 linh vật có sẵn — Mochi, khủng long mất mạng, mèo máy xanh, cánh cụt, vịt vàng, cá vàng,
+bọ lỗi, mèo và chuột… — hoặc **làm linh vật từ ảnh của bạn** (app tự tách chủ thể rồi thu thành pixel 14×10).
+
+![Linh vật mèo chạy trên nền mưa khi Claude đang trả lời](docs/images/bar-claude-rain.png)
+
+![Trang chọn linh vật](docs/images/settings-mascots.png)
+
+### 🌌 Nền sống động cho từng chế độ
+
+13 nền có sẵn: 6 video thiên nhiên/thành phố và **7 nền chủ đề vẽ bằng code**, thiết kế riêng cho dải 2170×60
+và lặp liền mạch 12 giây (ảnh chụp khi đang phát nhạc):
+
+| | |
+|---|---|
+| Ông già Noel | ![](docs/images/bar-santa.png) |
+| Tuyết rơi trong đêm | ![](docs/images/bar-snow-night.png) |
+| Giáng sinh | ![](docs/images/bar-christmas.png) |
+| Halloween | ![](docs/images/bar-halloween.png) |
+| Hoa anh đào | ![](docs/images/bar-sakura.png) |
+| Pháo hoa Tết | ![](docs/images/bar-fireworks-tet.png) |
+| Sóng biển | ![](docs/images/bar-waves.png) |
+| Cực quang | ![](docs/images/bar-aurora.png) |
+| Phố đêm | ![](docs/images/bar-neon-city.png) |
+
+- **Mỗi chế độ một nền** (hoặc không nền): lời bài hát trên tuyết rơi, code trên cực quang, đồng hồ trên hoa anh đào…
+  Chọn bằng bảng có ảnh thu nhỏ, thấy ngay nền trông thế nào.
+- **Ảnh và video của bạn**: kéo khung trên ảnh gốc để chọn đúng phần hiện trên dải Touch Bar, phóng to tới 6 lần.
+- **Băng chuyền ảnh**: các ảnh của bạn chạy nối đuôi nhau thành vòng liên tục (chạy bằng Core Animation nên mượt, không giật).
+
+![Băng chuyền ảnh mẫu](docs/images/bar-carousel.png)
+
+<sub>Ảnh băng chuyền minh hoạ dùng ảnh nhân vật do AI tạo, không phải ảnh thật.</sub>
+
+![Bảng chọn nền theo từng chế độ](docs/images/settings-backgrounds.png)
+
+### ✨ Và còn nữa
+
+- **Sticker Studio**: chọn ảnh → tự tách chủ thể (Vision) → thêm viền, chữ → dán lên Touch Bar.
+- **Code**: hiện đúng dòng đang gõ trong VS Code, Cursor và các trình soạn hỗ trợ Trợ năng, có tô màu cú pháp.
+- **Tập trung & nghỉ**: Pomodoro ngay trên Touch Bar, chấm điểm độ hợp lý của lịch, thống kê hôm nay.
+- **Đồng hồ** lớn với ngày tháng tiếng Việt và vạch giây.
+- Hiệu ứng chuyển cảnh lật hộp / trượt / mờ, hạt sáng, nền ửng sáng theo nhịp trống, hoà vào viền kính Touch Bar.
+- Vuốt ngang để đổi chế độ; chạm, chạm hai lần để điều khiển nhạc.
+- Thứ gì bạn thêm vào (ảnh nền, sticker, linh vật từ ảnh, độ lệch lời) đều xoá được; ảnh xoá vào Thùng rác.
+- Nhẹ máy: chữ dàn sẵn thành ảnh, ảnh nền chỉ giải mã đúng vùng cần, video vẽ thẳng qua IOSurface,
+  mọi thứ dừng khi Touch Bar không hiện.
+- Cửa sổ Cài đặt có hướng dẫn từng bước ở đầu mỗi trang và khung xem trước Touch Bar trực tiếp.
 
 ## Chạy
 
 ```bash
 ./build.sh run            # build và mở app
 pkill -x TouchBarStudio; sleep 1; open build/TouchBarStudio.app --args --demo      # bài demo để xem hiệu ứng
+pkill -x TouchBarStudio; sleep 1; open build/TouchBarStudio.app --args --demo --demo-title "Tên bài" --demo-artist "Ca sĩ"   # bài không lời: hiện tên bài
 pkill -x TouchBarStudio; sleep 1; open build/TouchBarStudio.app --args --preview   # kèm cửa sổ xem trước
 ```
 
@@ -39,7 +114,7 @@ Lời có mốc thời gian lấy từ [LRCLIB](https://lrclib.net). Bài không
 | Đĩa + lời (cả nửa trái) | Chạm: dừng/phát · Chạm 2 lần: bài tiếp · Vuốt sang phải: bài trước · Vuốt sang trái: chế độ kế tiếp (đổi trong **Cài đặt → Cử chỉ**) |
 | Đo âm + thời gian | Kéo ngang: chỉnh lệch lời 0,5s mỗi bước (chỉ khi hiện lời) |
 | Cả thanh, ở Đồng hồ / Code | Vuốt sang trái: chế độ kế tiếp · Vuốt sang phải: chế độ trước |
-| `›` mép phải | Trả lại Touch Bar mặc định (nút đĩa trên Control Strip để mở lại) |
+| `›` mép phải | Chạm rồi nhấc tay: trả lại Touch Bar mặc định (nút đĩa trên Control Strip để mở lại). Vuốt bắt đầu từ đây vẫn là vuốt đổi chế độ |
 
 Mở lại thanh custom khi đang ở Touch Bar gốc: chạm **nút đĩa** trên Control Strip, bấm **⌃⌥T**, hoặc menu đĩa → **Hiện trên Touch Bar** → chọn chế độ. Mở tay thì thanh giữ nguyên kể cả khi không nghe nhạc hay gõ code.
 
@@ -53,7 +128,7 @@ Menu đĩa trên thanh menu → **Cài đặt…** (⌘,). Khung xem trước To
 - **Cử chỉ / Nguồn phát / Quyền truy cập**.
 - **Linh vật Claude**: khi ứng dụng Claude hoặc Claude Code đang trả lời (nhận biết qua CPU, không cần quyền), Mochi chạy trên Touch Bar cùng thời gian đã nghĩ, xong thì nhảy mừng rồi trả lại chế độ trước.
 - **Tập trung & nghỉ**: Pomodoro trên Touch Bar với các mẫu (Pomodoro, Làm sâu, 52/17, Nhịp 90 phút, Khởi động) hoặc tự đặt; biểu đồ một vòng, điểm hợp lý 0–100% kèm chẩn đoán (làm quá dài, nghỉ quá ít/nhiều, phiên quá ngắn dễ gián đoạn), nút tự tính; thống kê thực tế hôm nay (gián đoạn, bỏ qua nghỉ, tỉ lệ nghỉ). Chạm để bắt đầu / tạm dừng, chạm 2 lần để bỏ qua giai đoạn; menu đĩa → Tập trung.
-- **Linh vật**: Mochi, Bơ, Mây, Bíp, Lửa, Bọt, hoặc làm từ ảnh của bạn (tự tách chủ thể, thu thành pixel 14×10).
+- **Linh vật**: 15 linh vật pixel có sẵn hoặc làm từ ảnh của bạn (tự tách chủ thể, thu thành pixel 14×10).
 - **Sticker Studio**: chọn ảnh → tự tách chủ thể (Vision) → viền + chữ → dán lên nền Touch Bar, kéo chọn vị trí.
 - **Hiệu ứng**: kiểu chuyển cảnh (lật hộp / trượt / mờ), hạt sáng, nền theo nhịp trống.
 - **Nền của bạn**: kéo khung trên ảnh gốc để chọn vùng hiện trên Touch Bar, phóng to tới 6 lần; nút xoá (vào Thùng rác); kiểu **băng chuyền ảnh** chạy các ảnh nối đuôi thành vòng, độ rộng tự chia theo số ảnh.
@@ -66,7 +141,7 @@ Vùng vẽ được của Touch Bar (MacBook Pro 13") là 2008×60 px = 1004×30
 ./Tests/run.sh
 ```
 
-Chạy ~180 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa ngữ, live, remix), so khớp lời, đọc LRC, lọc thể loại, căn lời theo phụ đề (mô phỏng MV, live chậm/nhanh, đoạn nói giữa bài, hát lại điệp khúc, phụ đề nhiễu, sai ngôn ngữ, tiếng Trung/Nhật/Hàn), chọn nguồn khi nhiều nơi phát, chọn chế độ, vuốt, nhận biết Claude, tô màu code.
+Chạy ~370 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa ngữ, live, remix), so khớp lời, đọc LRC, lọc thể loại, căn lời theo phụ đề (mô phỏng MV, live chậm/nhanh, đoạn nói giữa bài, hát lại điệp khúc, phụ đề nhiễu, sai ngôn ngữ, tiếng Trung/Nhật/Hàn), chọn nguồn khi nhiều nơi phát, chọn chế độ, vuốt, nhận biết Claude, tô màu code.
 
 ## Cấu trúc
 
@@ -81,3 +156,4 @@ Chạy ~180 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa n
 - `LyricAligner` — căn lời theo phụ đề (độ lệch + tốc độ); `Rules` — chọn nguồn, chọn chế độ, vuốt.
 - `ClaudeWatcher` / `ClaudeView` — nhận biết Claude đang trả lời, linh vật chạy; `Mascot` — bộ linh vật pixel.
 - `FocusView` — Pomodoro; `Sticker` / `SubjectLift` — tách chủ thể, làm sticker; `LibraryPages` — các trang Thư viện.
+- `Tools/ThemeBackgrounds.swift` + `Tools/make-backgrounds.sh` — vẽ các nền chủ đề thành video lặp (cần ffmpeg).

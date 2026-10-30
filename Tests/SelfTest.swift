@@ -620,6 +620,27 @@ check("số đều nhau: 11:11 rộng bằng 00:00",
 
 // MARK: - Bảo mật
 
+section("Chạm và vuốt trên thanh")
+do {
+    let W: CGFloat = 1004, edge = W - 10
+    func run(_ xs: [CGFloat], scrub: Bool = true) -> [BarGesture.Action] {
+        var g = BarGesture(width: W, hideWidth: 30)
+        g.begin(at: xs[0], scrubEnabled: scrub)
+        var out = xs.dropFirst().compactMap { g.move(to: $0) }
+        if let e = g.end() { out.append(e) }
+        return out
+    }
+    check("chạm › rồi nhấc tay: ẩn thanh", run([edge]) == [.hide])
+    check("chạm › trượt nhẹ (< 12 điểm): vẫn là bấm ›", run([edge, edge - 6]) == [.hide])
+    check("vuốt trái bắt đầu từ ›: đổi chế độ, không ẩn thanh", run([edge, edge - 20, edge - 60, edge - 120], scrub: false) == [.swipeLeft])
+    check("vuốt trái từ › khi đang hiện lời: không ẩn thanh", !run([edge, edge - 20, edge - 60, edge - 120]).contains(.hide))
+    check("chạm vùng nhạc: tap", run([200]) == [.tap])
+    check("vuốt phải vùng nhạc", run([200, 260]) == [.swipeRight])
+    check("vuốt trái vùng nhạc", run([300, 240]) == [.swipeLeft])
+    check("kéo vùng đồng hồ: chỉnh lệch", run([800, 830]) == [.scrub(2)])
+    check("vùng đồng hồ khi không hiện lời: vuốt như vùng nhạc", run([800, 740], scrub: false) == [.swipeLeft])
+}
+
 section("Nền có sẵn")
 for (file, name) in Backdrop.bundledNames {
     let dir = URL(fileURLWithPath: "Resources/Backgrounds")
