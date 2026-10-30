@@ -196,7 +196,7 @@ struct SettingsView: View {
         case .backgrounds: BackgroundsPage(ui: ui)
         case .gestures: GesturesPage()
         case .sources: SourcesPage(np: np)
-        case .permissions: PermissionsPage(); EdgeTestCard(ui: ui)
+        case .permissions: PermissionsPage(meter: meter); EdgeTestCard(ui: ui)
         case .claude: ClaudePage(claude: claude)
         case .focus: FocusPage(focus: focus)
         case .mascots: MascotsPage()
@@ -1214,18 +1214,11 @@ private func openPrivacy(_ pane: String) {
 }
 
 struct PermissionsPage: View {
+    let meter: AudioMeter
+    @StateObject private var model = PermissionModel()
+
     var body: some View {
-        Card(title: "Đọc bài đang phát trên trình duyệt",
-             footer: "Safari: Cài đặt → Nâng cao → bật \"Hiện tính năng cho nhà phát triển web\", rồi menu Phát triển → \"Cho phép JavaScript từ Apple Events\".") {
-            Text("Chrome: menu View → Developer → bật \"Allow JavaScript from Apple Events\".")
-            Button("Mở cài đặt Tự động hoá") { openPrivacy("Privacy_Automation") }
-        }
-        Card(title: "Thanh đo âm", footer: "Cần quyền ghi âm thanh hệ thống. App chỉ đọc mức âm lượng, không ghi lại gì.") {
-            Button("Mở cài đặt Ghi màn hình & âm thanh") { openPrivacy("Privacy_ScreenCapture") }
-        }
-        Card(title: "Chế độ Code", footer: "Cần quyền Trợ năng để đọc dòng đang gõ trong trình soạn code.") {
-            Button("Mở cài đặt Trợ năng") { openPrivacy("Privacy_Accessibility") }
-        }
+        PermissionChecklist(model: model, startMeter: { meter.start() })
     }
 }
 

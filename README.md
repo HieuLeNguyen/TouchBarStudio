@@ -4,7 +4,21 @@ Biến Touch Bar của MacBook Pro thành một dải màn hình sống: lời b
 dòng code đang gõ, bộ đếm tập trung, và linh vật pixel chạy mỗi khi Claude đang trả lời —
 trên nền video, ảnh của bạn hoặc nền chủ đề vẽ bằng code.
 
-![Lời bài hát chạy kiểu karaoke trên nền mưa rơi, đĩa than xoay, thanh đo âm theo nhạc](docs/images/bar-lyrics-rain.png)
+![Lời bài hát chạy kiểu karaoke trên nền mưa rơi, đĩa than xoay, thanh đo âm theo nhạc](docs/images/demo-lyrics.gif)
+
+## Tải về và cài đặt
+
+**Cần**: MacBook Pro có Touch Bar (2018 trở về sau, Intel hoặc Apple M1/M2), macOS 14 trở lên.
+
+1. Tải file `TouchBarStudio-x.y.dmg` mới nhất ở trang [Releases](../../releases/latest).
+2. Mở file `.dmg`, kéo **TouchBar Studio** vào thư mục **Applications**.
+3. Mở app. Bản hiện tại chưa được Apple công chứng nên lần đầu macOS sẽ chặn:
+   vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống, bấm **Vẫn mở** (chỉ một lần).
+   <sub>Hoặc chạy trong Terminal: `xattr -dr com.apple.quarantine /Applications/TouchBarStudio.app`</sub>
+4. Cửa sổ **Bắt đầu** hiện ra: bấm cho phép từng mục (đọc nhạc từ trình duyệt, thanh đo âm, chế độ Code),
+   mục có dấu xanh là xong. Mở lại cửa sổ này bất cứ lúc nào ở menu đĩa → **Bắt đầu & cấp quyền…**
+
+Xong — mở nhạc trên YouTube, Spotify… là Touch Bar hiện lời.
 
 ## Điểm nổi bật
 
@@ -31,7 +45,7 @@ Khi ứng dụng Claude hoặc Claude Code đang trả lời, một linh vật p
 xong thì nhảy mừng. 15 linh vật có sẵn — Mochi, khủng long mất mạng, mèo máy xanh, cánh cụt, vịt vàng, cá vàng,
 bọ lỗi, mèo và chuột… — hoặc **làm linh vật từ ảnh của bạn** (app tự tách chủ thể rồi thu thành pixel 14×10).
 
-![Linh vật mèo chạy trên nền mưa khi Claude đang trả lời](docs/images/bar-claude-rain.png)
+![Linh vật chạy trên nền mưa khi Claude đang trả lời](docs/images/demo-claude.gif)
 
 ![Trang chọn linh vật](docs/images/settings-mascots.png)
 
@@ -57,9 +71,9 @@ và lặp liền mạch 12 giây (ảnh chụp khi đang phát nhạc):
 - **Ảnh và video của bạn**: kéo khung trên ảnh gốc để chọn đúng phần hiện trên dải Touch Bar, phóng to tới 6 lần.
 - **Băng chuyền ảnh**: các ảnh của bạn chạy nối đuôi nhau thành vòng liên tục (chạy bằng Core Animation nên mượt, không giật).
 
-![Băng chuyền ảnh mẫu](docs/images/bar-carousel.png)
+![Băng chuyền ảnh mẫu chạy sau lời bài hát](docs/images/demo-carousel.gif)
 
-<sub>Ảnh băng chuyền minh hoạ dùng ảnh nhân vật do AI tạo, không phải ảnh thật.</sub>
+<sub>Băng chuyền minh hoạ dùng ảnh nhân vật do AI tạo, không phải ảnh thật (quay bằng `--demo-backgrounds <thư mục>`).</sub>
 
 ![Bảng chọn nền theo từng chế độ](docs/images/settings-backgrounds.png)
 
@@ -134,6 +148,16 @@ Menu đĩa trên thanh menu → **Cài đặt…** (⌘,). Khung xem trước To
 - **Nền của bạn**: kéo khung trên ảnh gốc để chọn vùng hiện trên Touch Bar, phóng to tới 6 lần; nút xoá (vào Thùng rác); kiểu **băng chuyền ảnh** chạy các ảnh nối đuôi thành vòng, độ rộng tự chia theo số ảnh.
 
 Vùng vẽ được của Touch Bar (MacBook Pro 13") là 2008×60 px = 1004×30 điểm; viền đen quanh thanh là viền kính phần cứng, nằm ngoài vùng hiển thị.
+
+## Phát hành
+
+```bash
+./release.sh 0.2      # build universal (Apple Silicon + Intel), ký, đóng build/TouchBarStudio-0.2.dmg
+```
+
+Có chứng chỉ **Developer ID Application** trong keychain thì script tự ký bằng nó (hardened runtime) và,
+khi đặt `NOTARY_PROFILE` (tạo bằng `xcrun notarytool store-credentials`), gửi Apple công chứng: người dùng
+mở được ngay, không phải bấm "Vẫn mở". Chưa có thì ký ad-hoc. Thanh đo âm theo nhạc thật cần macOS 14.2+.
 
 ## Kiểm thử
 

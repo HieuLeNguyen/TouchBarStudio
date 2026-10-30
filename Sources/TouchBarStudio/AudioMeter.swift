@@ -41,6 +41,8 @@ final class AudioMeter {
         // Lỗi (chưa cấp quyền ghi âm hệ thống...) thì 15 giây sau mới thử lại, khỏi tạo thiết bị liên tục
         guard !isRunning, Date().timeIntervalSince(lastAttempt) > 15 else { return }
         lastAttempt = Date()
+        // Thu âm thanh hệ thống (process tap) có từ macOS 14.2; máy cũ hơn thì thanh đo âm chạy hiệu ứng mẫu
+        guard #available(macOS 14.2, *) else { return }
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         desc.uuid = UUID()
         desc.muteBehavior = .unmuted
@@ -76,7 +78,7 @@ final class AudioMeter {
             AudioDeviceDestroyIOProcID(aggregateID, procID)
         }
         if aggregateID != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregateID) }
-        if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
+        if tapID != kAudioObjectUnknown, #available(macOS 14.2, *) { AudioHardwareDestroyProcessTap(tapID) }
         procID = nil
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)

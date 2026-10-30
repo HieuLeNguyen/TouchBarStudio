@@ -41,6 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if args.contains("--demo") { np.startDemo(title: arg("--demo-title"), artist: arg("--demo-artist")) } else { np.start() }
         code.start()
         claude.start()
+        // Lần mở đầu tiên: hiện thanh ngay để thấy app đang chạy, và mở cửa sổ Bắt đầu để cấp quyền
+        if !UserDefaults.standard.bool(forKey: "welcomeShown") && !args.contains("--demo") {
+            UserDefaults.standard.set(true, forKey: "welcomeShown")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                MainActor.assumeIsolated { self?.openBar(); self?.showWelcome() }
+            }
+        }
         // Đổi giai đoạn tập trung / nghỉ: hiện chế độ Tập trung và báo tên giai đoạn
         focus.onPhaseChange = { [weak self] phase in
             guard let self else { return }
@@ -324,7 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let preview = NSMenuItem(title: "Mở cửa sổ xem trước", action: #selector(showPreview), keyEquivalent: "p")
         preview.target = self
         menu.addItem(preview)
-        let help = NSMenuItem(title: "Hướng dẫn cấp quyền…", action: #selector(showHelp), keyEquivalent: "")
+        let help = NSMenuItem(title: "Bắt đầu & cấp quyền…", action: #selector(showWelcome), keyEquivalent: "")
         help.target = self
         menu.addItem(help)
         menu.addItem(.separator())
@@ -501,19 +508,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updatePresentation()
     }
 
-    @objc private func showHelp() {
-        let a = NSAlert()
-        a.messageText = "Cấp quyền cho TouchBar Studio"
-        a.informativeText = """
-        1. Chrome: menu View → Developer → bật "Allow JavaScript from Apple Events".
-           Safari: Settings → Advanced → bật "Show features for web developers", rồi menu Develop → "Allow JavaScript from Apple Events".
-        2. Lần đầu app hỏi quyền điều khiển Chrome/Safari/Music/Spotify: bấm OK.
-        3. Thanh đo âm cần quyền ghi âm thanh hệ thống: System Settings → Privacy & Security → Screen & System Audio Recording.
+    private var welcomeWindow: NSWindow?
 
-        Thao tác trên vùng nhạc (đĩa, lời): chạm để dừng/phát, chạm 2 lần để sang bài, vuốt sang phải để về bài trước, vuốt sang trái để đổi kiểu hiển thị (đổi được trong menu). Kéo ngang trên đồng hồ để chỉnh lệch lời.
-        """
+    /// Cửa sổ "Bắt đầu": tự hiện ở lần mở đầu tiên, mở lại từ menu đĩa.
+    @objc func showWelcome() {
+        if welcomeWindow == nil {
+            let root = WelcomeView(startMeter: { [weak self] in self?.meter.start() },
+                                   openSettings: { [weak self] in self?.showSettings() },
+                                   close: { [weak self] in self?.welcomeWindow?.close() })
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 640), styleMask: [.titled, .closable],
+                             backing: .buffered, defer: false)
+            w.title = "Bắt đầu với TouchBar Studio"
+            w.contentView = NSHostingView(rootView: root)
+            w.isReleasedWhenClosed = false
+            w.center()
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.welcomeWindow = nil
+                    if self?.settingsWindow?.isVisible != true { NSApp.setActivationPolicy(.accessory) }
+                }
+            }
+            welcomeWindow = w
+        }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        a.runModal()
+        welcomeWindow?.makeKeyAndOrderFront(nil)
     }
 }
 

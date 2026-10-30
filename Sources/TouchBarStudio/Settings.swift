@@ -196,7 +196,12 @@ struct Backdrop: Identifiable, Hashable {
     }
 
     /// Thư mục chứa nền người dùng thêm (được chép vào đây để không mất khi file gốc bị xoá).
+    /// `--demo-backgrounds <thư mục>`: dùng ảnh mẫu trong thư mục đó (quay demo, không lộ ảnh thật).
     static var userFolder: URL {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--demo-backgrounds"), i + 1 < args.count {
+            return URL(fileURLWithPath: args[i + 1], isDirectory: true)
+        }
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TouchBarStudio/Backgrounds")
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
