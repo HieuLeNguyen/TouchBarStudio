@@ -49,7 +49,7 @@ Menu đĩa trên thanh menu → **Cài đặt…** (⌘,). Khung xem trước To
 
 - **Tổng quan / Thứ tự hiển thị**: bật tắt từng chế độ, xếp ưu tiên khi vừa nghe nhạc vừa gõ code, giữ đồng hồ khi rảnh.
 - **Lời bài hát / Code / Đồng hồ**: chỉnh lệch lời, ẩn hiện đĩa, đo âm, bài tiếp theo, tự căn lời, vạch giây.
-- **Nền**: 6 video có sẵn (Pexels, `Resources/Backgrounds`) hoặc ảnh/video của bạn (chép vào `~/Library/Application Support/TouchBarStudio/Backgrounds`), chỉnh độ tối phủ.
+- **Nền**: 13 video có sẵn trong `Resources/Backgrounds` (6 từ Pexels, 7 nền chủ đề vẽ bằng `Tools/make-backgrounds.sh`) hoặc ảnh/video của bạn (chép vào `~/Library/Application Support/TouchBarStudio/Backgrounds`), chỉnh độ tối phủ.
 - **Cử chỉ / Nguồn phát / Quyền truy cập**.
 - **Linh vật Claude**: khi ứng dụng Claude hoặc Claude Code đang trả lời (nhận biết qua CPU, không cần quyền), Mochi chạy trên Touch Bar cùng thời gian đã nghĩ, xong thì nhảy mừng rồi trả lại chế độ trước.
 - **Tập trung & nghỉ**: Pomodoro trên Touch Bar với các mẫu (Pomodoro, Làm sâu, 52/17, Nhịp 90 phút, Khởi động) hoặc tự đặt; biểu đồ một vòng, điểm hợp lý 0–100% kèm chẩn đoán (làm quá dài, nghỉ quá ít/nhiều, phiên quá ngắn dễ gián đoạn), nút tự tính; thống kê thực tế hôm nay (gián đoạn, bỏ qua nghỉ, tỉ lệ nghỉ). Chạm để bắt đầu / tạm dừng, chạm 2 lần để bỏ qua giai đoạn; menu đĩa → Tập trung.

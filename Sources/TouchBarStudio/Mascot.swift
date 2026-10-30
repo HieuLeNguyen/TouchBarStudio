@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Linh vật pixel 14×10 ô: 8 hàng thân (vẽ từ chuỗi) + 2 hàng chân. Viền tự sinh quanh thân.
-/// Ký hiệu trong `rows`: "o" thân, "b" phần phụ (bụng, hạt, lưới loa…), "h" chỗ bóng sáng, "." trống.
+/// Ký hiệu trong `rows`: "o" thân, "b" phần phụ (bụng, hạt, lưới loa…), "h" chỗ bóng sáng, "." trống;
+/// ký hiệu khác lấy màu trong `extra` (mặt trắng, mũi đỏ, nơ…), không tự có viền.
 /// Thêm linh vật mới: thêm một phần tử vào `Mascot.all`.
 struct Mascot: Identifiable, Equatable {
     let id: String
@@ -14,6 +15,16 @@ struct Mascot: Identifiable, Equatable {
     let accent: Color
     var eye: Color = .black
     var cheek: Color? = Color(red: 1.0, green: 0.62, blue: 0.62)
+    /// Màu cho các ký hiệu riêng trong `rows`.
+    var extra: [Character: Color] = [:]
+    /// Cột các mắt (mắt cao hai ô từ hàng `eyeY`); rỗng = mắt đã vẽ sẵn trong hình.
+    var eyeX = [4, 9]
+    var eyeY = 3
+    /// Hàng miệng cười khi vui; nil = không vẽ miệng (có mỏ, mũi chỗ đó…).
+    var mouthY: Int? = 5
+    /// Cột hai chân; nil = không chân (đầu, cá…): nhún lên xuống thay cho bước chân.
+    var legX: [Int]? = [4, 9]
+    var legColor: Color? = nil
 
     static let cols = 14, rows = 10
 
@@ -48,6 +59,61 @@ struct Mascot: Identifiable, Equatable {
                       ".oooooooooooo.", ".oooooooooooo.", "..oooooooooo..", "...oooooooo..."],
                body: Color(red: 0.55, green: 0.80, blue: 1.0).opacity(0.85), outline: Color(red: 0.20, green: 0.45, blue: 0.80),
                accent: Color(red: 0.55, green: 0.80, blue: 1.0), cheek: Color(red: 1.0, green: 0.7, blue: 0.85)),
+        Mascot(id: "dino", name: "Khủng long", blurb: "Chú khủng long xám của trang mất mạng",
+               rows: ["......oooooo..", "......oooooo..", "......oooooo..", "......ooo.....",
+                      "o....ooooo....", "oo..oooooob...", "ooooooooo.....", ".ooooooo......"],
+               body: Color(white: 0.62), outline: Color(white: 0.38), accent: Color(white: 0.62),
+               eye: Color(white: 0.12), cheek: nil, eyeX: [8], eyeY: 1, mouthY: nil, legX: [3, 6]),
+        Mascot(id: "meomay", name: "Mèo máy", blurb: "Đầu mèo máy xanh, mũi đỏ, chuông vàng",
+               rows: ["....oooooo....", "..oooooooooo..", ".ooowwwwwwooo.", ".oowwwwwwwwoo.",
+                      ".oowwwrrwwwoo.", ".oowwwwwwwwoo.", "..oowwwwwwoo..", "..rrrrryrrrr.."],
+               body: Color(red: 0.15, green: 0.6, blue: 0.95), outline: Color(red: 0.05, green: 0.25, blue: 0.5),
+               accent: Color(red: 0.15, green: 0.6, blue: 0.95), cheek: nil,
+               extra: ["w": .white, "r": Color(red: 0.9, green: 0.15, blue: 0.15), "y": Color(red: 1.0, green: 0.85, blue: 0.2)],
+               eyeX: [5, 8], eyeY: 2, mouthY: 5, legX: nil),
+        Mascot(id: "nhen", name: "Mặt nạ nhện", blurb: "Đầu siêu anh hùng nhện đỏ, mắt trắng to",
+               rows: ["....oooooo....", "..oooobooooo..", ".owwwoboowwwo.", ".owwwwbbwwwwo.",
+                      ".oowwobbowwoo.", ".ooooobbooooo.", "..oooobboooo..", "...oooooooo..."],
+               body: Color(red: 0.85, green: 0.1, blue: 0.12), outline: Color(red: 0.3, green: 0.0, blue: 0.02),
+               accent: Color(red: 0.45, green: 0.02, blue: 0.05), cheek: nil, extra: ["w": .white],
+               eyeX: [], mouthY: nil, legX: nil),
+        Mascot(id: "bug", name: "Bọ lỗi", blurb: "Con bug trong code, mai đỏ chấm đen",
+               rows: ["...k......k...", "....k....k....", "....kkkkkk....", "...kkkkkkkk...",
+                      "..oooobboooo..", ".obooobbooobo.", ".ooboobbooboo.", "..oooobboooo.."],
+               body: Color(red: 0.9, green: 0.15, blue: 0.12), outline: Color(red: 0.35, green: 0.02, blue: 0.02),
+               accent: Color(white: 0.1), eye: .white, cheek: nil, extra: ["k": Color(white: 0.12)],
+               eyeX: [5, 8], eyeY: 2, mouthY: nil, legX: [3, 10], legColor: Color(white: 0.12)),
+        Mascot(id: "cavang", name: "Cá vàng", blurb: "Cá vàng đuôi xoè bơi tung tăng",
+               rows: ["......ooo.....", "....oooooo....", "b..oooooooooo.", "bb.ooooooooooo",
+                      "bbbooooooooooo", "bb.ooooooooooo", "b..oooooooooo.", ".....oob......"],
+               body: Color(red: 1.0, green: 0.55, blue: 0.1), outline: Color(red: 0.6, green: 0.2, blue: 0.0),
+               accent: Color(red: 1.0, green: 0.78, blue: 0.35), cheek: nil, eyeX: [10], eyeY: 3, mouthY: nil, legX: nil),
+        Mascot(id: "canhcut", name: "Cánh cụt", blurb: "Chim cánh cụt bụng trắng, đi lạch bạch",
+               rows: ["....oooooo....", "...oooooooo...", "..oowwwwwwoo..", "..owwwwwwwwo..",
+                      ".oowwwyywwwoo.", ".oowwwwwwwwoo.", ".oowwwwwwwwoo.", "..oowwwwwwoo.."],
+               body: Color(red: 0.24, green: 0.28, blue: 0.38), outline: Color(red: 0.08, green: 0.09, blue: 0.14),
+               accent: Color(red: 0.24, green: 0.28, blue: 0.38),
+               extra: ["w": .white, "y": Color(red: 1.0, green: 0.6, blue: 0.1)],
+               eyeX: [5, 8], eyeY: 2, mouthY: nil, legX: [4, 9], legColor: Color(red: 1.0, green: 0.6, blue: 0.1)),
+        Mascot(id: "vitvang", name: "Vịt vàng", blurb: "Vịt vàng tròn xoe, má hồng",
+               rows: [".....oooo.....", "....oooooo....", "...oooooooo...", "...oooooooo...",
+                      "...ooyyyyoo...", ".oooooooooooo.", ".oooooooooooo.", "..oooooooooo.."],
+               body: Color(red: 1.0, green: 0.86, blue: 0.2), outline: Color(red: 0.65, green: 0.45, blue: 0.05),
+               accent: Color(red: 1.0, green: 0.86, blue: 0.2), extra: ["y": Color(red: 1.0, green: 0.55, blue: 0.1)],
+               eyeX: [5, 8], eyeY: 2, mouthY: nil, legX: [4, 9], legColor: Color(red: 1.0, green: 0.55, blue: 0.1)),
+        Mascot(id: "meochuot", name: "Mèo và chuột", blurb: "Cặp oan gia mèo xám và chuột nâu",
+               rows: ["o......o......", "oo....oo......", "oooooooo......", "owwoowwo.mm.mm",
+                      "owwoowwo.mmmmm", "oowwwwoo.mmmmm", ".oowwoo...mmm.", "..oooo.....m.."],
+               body: Color(red: 0.55, green: 0.6, blue: 0.72), outline: Color(red: 0.2, green: 0.22, blue: 0.3),
+               accent: Color(red: 0.55, green: 0.6, blue: 0.72), cheek: nil,
+               extra: ["w": .white, "m": Color(red: 0.72, green: 0.47, blue: 0.25)],
+               eyeX: [2, 5, 10, 12], eyeY: 3, mouthY: nil, legX: [2, 5]),
+        Mascot(id: "meotrang", name: "Mèo trắng", blurb: "Mèo trắng dễ thương đeo nơ đỏ",
+               rows: [".o......rr.rr.", ".oo....orrrrr.", ".ooooooooorrr.", "oooooooooooooo",
+                      "oooooooooooooo", "ooooooyyoooooo", ".oooooooooooo.", "..oooooooooo.."],
+               body: .white, outline: Color(white: 0.45), accent: .white,
+               extra: ["r": Color(red: 0.92, green: 0.12, blue: 0.25), "y": Color(red: 1.0, green: 0.8, blue: 0.1)],
+               mouthY: nil, legX: nil),
     ]
 
     static func find(_ id: String) -> Mascot { all.first { $0.id == id } ?? all[0] }
@@ -71,6 +137,7 @@ struct Mascot: Identifiable, Equatable {
         }
         let map = cells
         for (p, kind) in map {
+            if let c = extra[kind] { cell(p[0], p[1], c); continue }
             let edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].contains { map[[p[0] + $0[0], p[1] + $0[1]]] == nil }
             switch kind {
             case "b": cell(p[0], p[1], edge ? outline : accent)
@@ -79,18 +146,23 @@ struct Mascot: Identifiable, Equatable {
             }
         }
         // Mắt: hai ô dọc, nhắm mắt / vui thì còn một vạch
-        for ex in [4, 9] {
-            if blink || pose == .happy { cell(ex, 4, eye) } else { cell(ex, 3, eye); cell(ex, 4, eye) }
+        for ex in eyeX {
+            if blink || pose == .happy { cell(ex, eyeY + 1, eye) } else { cell(ex, eyeY, eye); cell(ex, eyeY + 1, eye) }
         }
-        if let cheek { cell(3, 5, cheek); cell(10, 5, cheek) }
-        if pose == .happy { cell(6, 5, outline); cell(7, 5, outline) }
+        if let cheek, eyeX.count >= 2 { cell(eyeX[0] - 1, eyeY + 2, cheek); cell(eyeX[eyeX.count - 1] + 1, eyeY + 2, cheek) }
+        if pose == .happy, let my = mouthY, let first = eyeX.first, let last = eyeX.last {
+            let mid = (first + last) / 2
+            cell(mid, my, outline); cell(mid + 1, my, outline)
+        }
+        guard let lx = legX, lx.count == 2 else { return }
+        let (l, r) = (lx[0], lx[1])
         let legs: [[Int]]
         switch pose {
-        case .stand, .happy: legs = [[4, 8], [5, 8], [8, 8], [9, 8]]
-        case .walkA: legs = [[4, 8], [4, 9], [9, 8]]
-        case .walkB: legs = [[4, 8], [9, 8], [9, 9]]
+        case .stand, .happy: legs = [[l, 8], [l + 1, 8], [r - 1, 8], [r, 8]]
+        case .walkA: legs = [[l, 8], [l, 9], [r, 8]]
+        case .walkB: legs = [[l, 8], [r, 8], [r, 9]]
         }
-        for l in legs { cell(l[0], l[1], outline) }
+        for p in legs { cell(p[0], p[1], legColor ?? outline) }
     }
 }
 
@@ -151,6 +223,13 @@ enum PhotoMascot {
     }
 
     static func reset() { cache = nil }
+
+    /// Xoá linh vật làm từ ảnh: ảnh vào Thùng rác (khôi phục được), linh vật đang chọn quay về mặc định.
+    @MainActor static func remove() {
+        try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
+        cache = nil
+        if Settings.shared.mascot == "photo" { Settings.shared.mascot = "mochi" }
+    }
 }
 
 /// Vẽ linh vật đang chọn trong cài đặt (pixel có sẵn hoặc làm từ ảnh).
@@ -161,7 +240,10 @@ enum MascotRenderer {
             let bob: CGFloat = pose == .walkA ? -px : 0
             PhotoMascot.draw(g, grid: grid, at: CGPoint(x: origin.x, y: origin.y + bob), px: px, flip: flip)
         } else {
-            Mascot.find(id).draw(g, at: origin, px: px, pose: pose, blink: blink, flip: flip)
+            let m = Mascot.find(id)
+            // Không chân: hạ xuống sát đất và nhún theo bước
+            let drop: CGFloat = m.legX == nil ? 2 * px + (pose == .walkA ? -px : 0) : 0
+            m.draw(g, at: CGPoint(x: origin.x, y: origin.y + drop), px: px, pose: pose, blink: blink, flip: flip)
         }
     }
 }

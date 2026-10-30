@@ -150,6 +150,12 @@ enum Sticker {
         return ctx.makeImage()
     }
 
+    /// Xoá sticker: vào Thùng rác (khôi phục được); đang dán thì bỏ dán.
+    @MainActor static func remove(_ url: URL) {
+        if Settings.shared.sticker == url.lastPathComponent { Settings.shared.sticker = "" }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    }
+
     static func save(_ img: CGImage) throws -> URL {
         let url = folder.appendingPathComponent("sticker-\(Int(Date().timeIntervalSince1970 * 1000)).png")
         try NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?.write(to: url)

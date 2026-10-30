@@ -325,6 +325,19 @@ final class NowPlaying: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "offset." + trackKey)
     }
 
+    /// Số bài đã lưu độ lệch lời (tự chỉnh hoặc tự căn).
+    static var savedOffsetCount: Int {
+        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("offset.") }.count
+    }
+
+    /// Xoá độ lệch đã lưu của mọi bài; bài đang phát quay về khớp nhạc.
+    func clearAllOffsets() {
+        for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("offset.") {
+            UserDefaults.standard.removeObject(forKey: k)
+        }
+        lyricOffset = 0
+    }
+
     func send(_ cmd: MediaCommand) {
         if isDemo {
             switch cmd {

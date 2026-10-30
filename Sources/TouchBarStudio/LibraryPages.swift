@@ -39,6 +39,7 @@ struct MascotsPage: View {
     @State private var photoReady = PhotoMascot.grid() != nil
     @State private var error: String?
     @State private var busy = false
+    @State private var confirmDelete = false
 
     private let columns = [GridItem(.adaptive(minimum: 140), spacing: 12)]
 
@@ -54,6 +55,16 @@ struct MascotsPage: View {
             HStack {
                 Button { makeFromPhoto() } label: { Label(photoReady ? "Đổi ảnh khác…" : "Chọn ảnh…", systemImage: "photo") }
                     .disabled(busy)
+                if photoReady {
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Xoá linh vật này", systemImage: "trash") }
+                        .disabled(busy)
+                        .confirmationDialog("Xoá linh vật làm từ ảnh?", isPresented: $confirmDelete) {
+                            Button("Chuyển vào Thùng rác", role: .destructive) {
+                                PhotoMascot.remove()
+                                photoReady = false
+                            }
+                        } message: { Text("Ảnh linh vật được chuyển vào Thùng rác, khôi phục lại được. Đang dùng linh vật này thì app quay về Mochi.") }
+                }
                 if busy { ProgressView().controlSize(.small) }
                 if let error { Text(error).font(.caption).foregroundStyle(.red) }
             }
@@ -105,6 +116,7 @@ struct StickerStudioPage: View {
     @State private var library = Sticker.all
     @State private var error: String?
     @State private var busy = false
+    @State private var pendingDelete: URL?
 
     var body: some View {
         Card(title: "Tạo sticker",
@@ -137,25 +149,36 @@ struct StickerStudioPage: View {
                 }
             }
         }
-        Card(title: "Sticker của bạn", footer: "Sticker nằm trên nền, sau chữ, nên không che lời bài hát. Chuột phải để xoá.") {
+        Card(title: "Sticker của bạn", footer: "Bấm một sticker để dán / bỏ dán. Sticker nằm trên nền, sau chữ, nên không che lời bài hát. Nút thùng rác dưới mỗi sticker để xoá.") {
             if library.isEmpty {
                 Text("Chưa có sticker nào").foregroundStyle(.secondary)
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {
                         ForEach(library, id: \.self) { url in
-                            Button { settings.sticker = settings.sticker == url.lastPathComponent ? "" : url.lastPathComponent } label: {
-                                Image(nsImage: NSImage(contentsOf: url) ?? NSImage())
-                                    .resizable().aspectRatio(contentMode: .fit).frame(height: 40)
-                                    .padding(6)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(settings.sticker == url.lastPathComponent ? Color.accentColor : .clear, lineWidth: 2))
+                            VStack(spacing: 4) {
+                                Button { settings.sticker = settings.sticker == url.lastPathComponent ? "" : url.lastPathComponent } label: {
+                                    Image(nsImage: NSImage(contentsOf: url) ?? NSImage())
+                                        .resizable().aspectRatio(contentMode: .fit).frame(height: 40)
+                                        .padding(6)
+                                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.black))
+                                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(settings.sticker == url.lastPathComponent ? Color.accentColor : .clear, lineWidth: 2))
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu { Button("Xoá sticker…", role: .destructive) { pendingDelete = url } }
+                                Button { pendingDelete = url } label: { Image(systemName: "trash") }
+                                    .buttonStyle(.borderless)
+                                    .help("Xoá sticker này")
                             }
-                            .buttonStyle(.plain)
-                            .contextMenu { Button("Xoá sticker", role: .destructive) { remove(url) } }
                         }
                     }
                 }
+                .confirmationDialog("Xoá sticker này?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
+                    Button("Chuyển vào Thùng rác", role: .destructive) {
+                        if let u = pendingDelete { Sticker.remove(u); library = Sticker.all }
+                        pendingDelete = nil
+                    }
+                } message: { Text("Sticker được chuyển vào Thùng rác, khôi phục lại được.") }
                 HStack {
                     Text("Vị trí")
                     Slider(value: $settings.stickerX, in: 0...1)
@@ -192,13 +215,6 @@ struct StickerStudioPage: View {
             library = Sticker.all
             settings.sticker = url.lastPathComponent
         } catch { self.error = "Không lưu được sticker" }
-    }
-
-    /// Chuyển vào Thùng rác (không xoá hẳn) để còn khôi phục được.
-    private func remove(_ url: URL) {
-        if settings.sticker == url.lastPathComponent { settings.sticker = "" }
-        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        library = Sticker.all
     }
 }
 

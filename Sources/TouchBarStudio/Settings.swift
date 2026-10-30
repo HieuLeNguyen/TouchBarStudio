@@ -183,6 +183,9 @@ struct Backdrop: Identifiable, Hashable {
     static let bundledNames: [(String, String)] = [
         ("aurora", "Cực quang"), ("fluid", "Lụa tím"), ("neon-city", "Phố đêm"),
         ("rain-glass", "Mưa trên kính"), ("clouds", "Mây trôi"), ("stars", "Trời sao"),
+        // Nền chủ đề vẽ bằng code (Tools/ThemeBackgrounds.swift)
+        ("snow-night", "Tuyết rơi trong đêm"), ("santa", "Ông già Noel"), ("christmas", "Giáng sinh"), ("halloween", "Halloween"),
+        ("sakura", "Hoa anh đào"), ("fireworks-tet", "Pháo hoa Tết"), ("waves", "Sóng biển"),
     ]
 
     static var bundled: [Backdrop] {

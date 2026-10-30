@@ -530,7 +530,13 @@ section("Linh vật và sticker")
 for m in Mascot.all {
     check("\(m.name): hình 14×8 ô", m.rows.count == 8 && m.rows.allSatisfy { $0.count == Mascot.cols })
 }
-check("6 linh vật có sẵn, id khác nhau", Mascot.all.count == 6 && Set(Mascot.all.map(\.id)).count == 6)
+check("15 linh vật có sẵn, id khác nhau", Mascot.all.count == 15 && Set(Mascot.all.map(\.id)).count == 15)
+for m in Mascot.all {
+    let used = Set(m.rows.joined()).subtracting(".obh")
+    check("\(m.name): ký hiệu riêng đều có màu", used.isSubset(of: Set(m.extra.keys)), "\(used)")
+    check("\(m.name): mắt, chân nằm trong khung", m.eyeX.allSatisfy { (0..<Mascot.cols).contains($0) } && (0...6).contains(m.eyeY)
+          && (m.legX ?? [0, 1]).allSatisfy { (0..<Mascot.cols).contains($0) })
+}
 check("id lạ → Mochi", Mascot.find("không có").id == "mochi")
 
 /// Ảnh thử: hình tròn đỏ trên nền trong suốt.
@@ -613,6 +619,26 @@ check("số đều nhau: 11:11 rộng bằng 00:00",
       == TextCache.entry("00:00", BarFont(size: 19, weight: .semibold, design: .rounded, monoDigits: true), .white).size.width)
 
 // MARK: - Bảo mật
+
+section("Nền có sẵn")
+for (file, name) in Backdrop.bundledNames {
+    let dir = URL(fileURLWithPath: "Resources/Backgrounds")
+    check("\(name): có video", FileManager.default.fileExists(atPath: dir.appendingPathComponent(file + ".mp4").path))
+    check("\(name): có ảnh xem trước", FileManager.default.fileExists(atPath: dir.appendingPathComponent(file + ".jpg").path))
+}
+check("13 nền có sẵn, tên tệp khác nhau", Backdrop.bundledNames.count == 13 && Set(Backdrop.bundledNames.map(\.0)).count == 13)
+
+section("Xoá thứ người dùng thêm")
+MainActor.assumeIsolated {
+    let d = UserDefaults.standard
+    let before = NowPlaying.savedOffsetCount
+    d.set(1.5, forKey: "offset.test-a"); d.set(-2.0, forKey: "offset.test-b")
+    check("đếm độ lệch đã lưu", NowPlaying.savedOffsetCount == before + 2)
+    let np = NowPlaying()
+    np.clearAllOffsets()
+    check("xoá hết độ lệch đã lưu", NowPlaying.savedOffsetCount == 0)
+    check("bài đang phát về khớp nhạc", np.lyricOffset == 0)
+}
 
 section("Bảo mật")
 check("ảnh bìa https ngoài được nhận", TitleCleaner.safeArtwork("https://i.ytimg.com/vi/x/mq.jpg") != nil)

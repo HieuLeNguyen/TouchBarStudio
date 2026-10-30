@@ -66,7 +66,8 @@ enum SettingsPage: String, Hashable, CaseIterable {
             ("Lời bài hát chạy theo nhạc từ YouTube, Spotify, Music và các trang nghe nhạc.",
              ["Mở nhạc như bình thường; app tự tìm lời đồng bộ và hiện trên Touch Bar.",
               "Lời sớm hay trễ: chỉnh ở mục Bài đang phát, hoặc kéo ngang vùng thời gian bên phải Touch Bar.",
-              "Bật Tự căn lời để app dùng phụ đề YouTube căn lời chính xác hơn (cả bản live)."])
+              "Bật Tự căn lời để app dùng phụ đề YouTube căn lời chính xác hơn (cả bản live).",
+              "Độ lệch đã lưu cho từng bài xoá được ở cuối trang."])
         case .code:
             ("Khi bạn gõ code, Touch Bar hiện đúng dòng đang gõ, có tô màu cú pháp.",
              ["Cấp quyền Trợ năng (trang Quyền truy cập).",
@@ -90,16 +91,19 @@ enum SettingsPage: String, Hashable, CaseIterable {
             ("Ảnh hoặc video phía sau chữ trên Touch Bar; có thể dùng chung một nền hoặc mỗi chế độ một nền.",
              ["Chọn nền chung: một ảnh/video, hoặc băng chuyền gồm các ảnh của bạn. Mọi chế độ dùng nền này.",
               "Muốn chế độ nào khác đi (vd. Claude không nền, Đồng hồ nền riêng): đổi ở mục Nền theo từng chế độ.",
-              "Chỉnh vùng cắt để chọn phần ảnh hiện trên dải Touch Bar, và độ tối để chữ luôn dễ đọc."])
+              "Chỉnh vùng cắt để chọn phần ảnh hiện trên dải Touch Bar, và độ tối để chữ luôn dễ đọc.",
+              "Ảnh/video bạn thêm có nút thùng rác để xoá; nền có sẵn của app thì không xoá."])
         case .stickers:
             ("Biến ảnh của bạn thành sticker tách nền, đặt trên nền Touch Bar.",
              ["Chọn ảnh có chủ thể rõ; app tự tách nền.",
               "Thêm viền, chữ rồi lưu.",
-              "Chọn sticker trong danh sách để hiện; kéo thanh vị trí để đặt sang trái / phải."])
+              "Chọn sticker trong danh sách để hiện; kéo thanh vị trí để đặt sang trái / phải.",
+              "Không cần nữa: bấm thùng rác dưới sticker để xoá (vào Thùng rác, khôi phục được)."])
         case .mascots:
             ("Hình linh vật chạy trên Touch Bar khi Claude đang trả lời.",
              ["Chọn một linh vật có sẵn.",
-              "Hoặc tạo linh vật từ ảnh của bạn: app tách chủ thể và thu thành hình điểm ảnh."])
+              "Hoặc tạo linh vật từ ảnh của bạn: app tách chủ thể và thu thành hình điểm ảnh.",
+              "Linh vật từ ảnh xoá được bằng nút Xoá linh vật này; linh vật có sẵn của app thì không xoá."])
         case .effects:
             ("Cách chữ và chế độ chuyển cảnh, và trang trí thêm cho nền.",
              ["Chọn kiểu chuyển cảnh khi đổi câu hát / đổi chế độ.",
@@ -456,6 +460,8 @@ struct OrderPage: View {
 struct LyricsPage: View {
     @ObservedObject var np: NowPlaying
     @ObservedObject var settings = Settings.shared
+    @State private var savedOffsets = NowPlaying.savedOffsetCount
+    @State private var confirmClear = false
 
     var body: some View {
         Card(title: "Chế độ") {
@@ -472,7 +478,7 @@ struct LyricsPage: View {
                     Spacer()
                     Button { np.adjustOffset(by: -0.5) } label: { Label("Sớm hơn", systemImage: "minus") }
                     Button { np.adjustOffset(by: 0.5) } label: { Label("Trễ hơn", systemImage: "plus") }
-                    Button("Đặt lại") { np.resetOffset() }.disabled(np.lyricOffset == 0)
+                    Button("Đặt lại") { np.resetOffset(); savedOffsets = NowPlaying.savedOffsetCount }.disabled(np.lyricOffset == 0)
                 }
                 if np.calibrating {
                     Label("Đang tự căn lời theo phụ đề…", systemImage: "waveform").font(.caption).foregroundStyle(.secondary)
@@ -490,6 +496,20 @@ struct LyricsPage: View {
              footer: "Với video YouTube có phụ đề, app bật phụ đề ở chế độ ẩn vài chục giây để đo lời sớm hay trễ rồi trả phụ đề về như cũ. Chỉ chạy một lần cho mỗi bài.") {
             ToggleRow(title: "Tự căn lời theo phụ đề YouTube", isOn: $settings.autoCalibrate)
         }
+        Card(title: "Độ lệch đã lưu",
+             footer: "Mỗi bài bạn chỉnh (hoặc app tự căn) được nhớ riêng. Xoá thì các bài quay về lời khớp nhạc như ban đầu.") {
+            HStack {
+                Text(savedOffsets == 0 ? "Chưa lưu độ lệch cho bài nào" : "Đã lưu độ lệch cho \(savedOffsets) bài")
+                    .foregroundStyle(savedOffsets == 0 ? .secondary : .primary)
+                Spacer()
+                Button(role: .destructive) { confirmClear = true } label: { Label("Xoá tất cả", systemImage: "trash") }
+                    .disabled(savedOffsets == 0)
+                    .confirmationDialog("Xoá độ lệch đã lưu của \(savedOffsets) bài?", isPresented: $confirmClear) {
+                        Button("Xoá tất cả", role: .destructive) { np.clearAllOffsets(); savedOffsets = 0 }
+                    }
+            }
+        }
+        .onChange(of: np.lyricOffset) { savedOffsets = NowPlaying.savedOffsetCount }
     }
 
     private var offsetText: String {
@@ -819,6 +839,12 @@ struct BackgroundsPage: View {
             ForEach(DisplayMode.allCases, id: \.self) { m in
                 ModeBackdropRow(mode: m, user: user, globalName: globalName, showing: ui.mode == m) { cropTarget = $0 }
             }
+            if !settings.modeBackgrounds.isEmpty {
+                HStack {
+                    Spacer()
+                    Button("Đưa mọi chế độ về nền chung") { settings.modeBackgrounds = [:]; cropTarget = nil }
+                }
+            }
         }
         if let id = cropTarget, let b = Backdrop.find(id) {
             Card(title: "Vùng cắt — \(b.name)", footer: "Vùng cắt đi theo ảnh: chế độ nào dùng ảnh này cũng hiện đúng vùng này.") {
@@ -850,7 +876,7 @@ struct BackgroundsPage: View {
                 }
             }
         }
-        Card(title: "Chọn nền chung — có sẵn", footer: "Video từ Pexels, dùng miễn phí. Chọn ở đây sẽ chuyển nền chung về kiểu Một ảnh / video.") {
+        Card(title: "Chọn nền chung — có sẵn", footer: "6 nền đầu là video từ Pexels (miễn phí), 7 nền chủ đề sau do app vẽ, lặp liền mạch. Chọn ở đây sẽ chuyển nền chung về kiểu Một ảnh / video.") {
             BackdropRow(name: "Đen", url: nil, selected: settings.backgroundMode == .single && settings.background.isEmpty) {
                 settings.background = ""; settings.backgroundMode = .single; cropTarget = nil
             }
@@ -909,7 +935,7 @@ struct BackgroundsPage: View {
     }
 }
 
-/// Một dòng "nền theo chế độ": tên chế độ và menu chọn nền chung / không nền / băng chuyền / một nền cụ thể.
+/// Một dòng "nền theo chế độ": tên chế độ và nút mở bảng chọn nền (có ảnh thu nhỏ) cho chế độ đó.
 struct ModeBackdropRow: View {
     let mode: DisplayMode
     let user: [Backdrop]
@@ -918,6 +944,7 @@ struct ModeBackdropRow: View {
     var showing = false
     let editCrop: (String) -> Void
     @ObservedObject var settings = Settings.shared
+    @State private var picking = false
 
     var body: some View {
         let value = settings.modeBackground(mode)
@@ -926,20 +953,23 @@ struct ModeBackdropRow: View {
                 .help(showing ? "Đang hiện trên Touch Bar" : "")
             Image(systemName: mode.icon).frame(width: 18).foregroundStyle(.secondary)
             Text(mode.title).frame(width: 80, alignment: .leading)
-            BackdropThumb(choice: settings.backdrop(for: mode))
-            Picker("", selection: Binding(get: { value }, set: { settings.setModeBackground($0, for: mode) })) {
-                Text("Theo nền chung (\(globalName))").tag("")
-                Text("Không nền").tag("none")
-                if user.contains(where: { !$0.isVideo }) { Text("Băng chuyền ảnh").tag("carousel") }
-                Divider()
-                ForEach(Backdrop.bundled) { Text($0.name).tag($0.id) }
-                if !user.isEmpty {
-                    Divider()
-                    ForEach(user) { Text($0.name).tag($0.id) }
+            Button { picking = true } label: {
+                HStack(spacing: 8) {
+                    BackdropThumb(choice: settings.backdrop(for: mode))
+                    Text(label(value)).lineLimit(1).frame(width: 150, alignment: .leading)
+                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
                 }
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                .contentShape(Rectangle())
             }
-            .labelsHidden()
-            .frame(maxWidth: 250)
+            .buttonStyle(.plain)
+            .help("Chọn nền cho chế độ \(mode.title)")
+            .popover(isPresented: $picking, arrowEdge: .bottom) {
+                BackdropPicker(user: user, globalName: globalName, globalChoice: Self.global(settings),
+                               value: Binding(get: { settings.modeBackground(mode) }, set: { settings.setModeBackground($0, for: mode) }),
+                               isPresented: $picking)
+            }
             if case .media(let id) = Settings.resolveBackdrop(override: value, showBackground: true, background: "",
                                                               backgroundMode: .single, exists: { Backdrop.find($0) != nil }),
                !value.isEmpty {
@@ -948,11 +978,78 @@ struct ModeBackdropRow: View {
             Spacer(minLength: 0)
         }
     }
+
+    private func label(_ v: String) -> String {
+        switch v {
+        case "": "Theo nền chung"
+        case "none": "Không nền"
+        case "carousel": "Băng chuyền ảnh"
+        default: Backdrop.find(v)?.name ?? "Theo nền chung"
+        }
+    }
+
+    /// Nền chung (bỏ qua công tắc Hiện nền) để xem trước ô "Theo nền chung".
+    static func global(_ s: Settings) -> Settings.BackdropChoice {
+        Settings.resolveBackdrop(override: nil, showBackground: true, background: s.background,
+                                 backgroundMode: s.backgroundMode) { Backdrop.find($0) != nil }
+    }
+}
+
+/// Bảng chọn nền có ảnh thu nhỏ: thấy ngay từng nền trông thế nào thay vì chỉ đọc tên.
+struct BackdropPicker: View {
+    let user: [Backdrop]
+    let globalName: String
+    let globalChoice: Settings.BackdropChoice
+    @Binding var value: String
+    @Binding var isPresented: Bool
+
+    private struct Item: Identifiable { let id: String; let name: String; let choice: Settings.BackdropChoice }
+    private let columns = [GridItem(.adaptive(minimum: 200), spacing: 12)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                section("Chung", [Item(id: "", name: "Theo nền chung (\(globalName))", choice: globalChoice),
+                                  Item(id: "none", name: "Không nền", choice: .none)]
+                        + (user.contains { !$0.isVideo } ? [Item(id: "carousel", name: "Băng chuyền ảnh", choice: .carousel)] : []))
+                section("Có sẵn", Backdrop.bundled.map { Item(id: $0.id, name: $0.name, choice: .media($0.id)) })
+                if !user.isEmpty {
+                    section("Ảnh và video của bạn", user.map { Item(id: $0.id, name: $0.name, choice: .media($0.id)) })
+                }
+            }
+            .padding(14)
+        }
+        .frame(width: 470, height: 460)
+    }
+
+    private func section(_ title: String, _ items: [Item]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                ForEach(items) { item in
+                    let on = value == item.id
+                    Button { value = item.id; isPresented = false } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            BackdropThumb(choice: item.choice, size: CGSize(width: 210, height: 20))
+                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2))
+                            HStack(spacing: 4) {
+                                if on { Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(Color.accentColor) }
+                                Text(item.name).font(.caption).lineLimit(1)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
 }
 
 /// Ảnh nhỏ của nền mà một chế độ thật sự dùng (đen nếu không nền, chữ nếu băng chuyền).
 struct BackdropThumb: View {
     let choice: Settings.BackdropChoice
+    var size = CGSize(width: 110, height: 18)
     @State private var thumb: NSImage?
 
     private var url: URL? { if case .media(let id) = choice { Backdrop.find(id)?.url } else { nil } }
@@ -966,7 +1063,7 @@ struct BackdropThumb: View {
             case .media: if let thumb { Image(nsImage: thumb).resizable().scaledToFill() }
             }
         }
-        .frame(width: 110, height: 18)
+        .frame(width: size.width, height: size.height)
         .clipShape(RoundedRectangle(cornerRadius: 3))
         .task(id: url) { thumb = await BackdropRow.thumbnail(url) }
     }
