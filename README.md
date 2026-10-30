@@ -80,12 +80,12 @@ và lặp liền mạch 12 giây (ảnh chụp khi đang phát nhạc):
 
 ```bash
 ./build.sh run            # build và mở app
-pkill -x TouchBarStudio; sleep 1; open build/TouchBarStudio.app --args --demo      # bài demo để xem hiệu ứng
-pkill -x TouchBarStudio; sleep 1; open build/TouchBarStudio.app --args --demo --demo-title "Tên bài" --demo-artist "Ca sĩ"   # bài không lời: hiện tên bài
-pkill -x TouchBarStudio; sleep 1; open build/TouchBarStudio.app --args --preview   # kèm cửa sổ xem trước
+pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/TouchBarStudio.app --args --demo      # bài demo để xem hiệu ứng
+pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/TouchBarStudio.app --args --demo --demo-title "Tên bài" --demo-artist "Ca sĩ"   # bài không lời: hiện tên bài
+pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/TouchBarStudio.app --args --preview   # kèm cửa sổ xem trước
 ```
 
-Phải tắt app trước (`pkill`): nếu app đang chạy, `open` chỉ đưa app lên chứ không nhận tham số mới.
+Phải tắt app và chờ nó thoát hẳn trước khi mở lại: nếu app cũ còn chạy, `open` chỉ đưa app lên chứ không nhận tham số mới. Chạy các lệnh này trong thư mục dự án.
 
 App chạy trên thanh menu (icon đĩa). Touch Bar tự hiện lời khi có nhạc, tự trả lại khi dừng quá 30 giây.
 
