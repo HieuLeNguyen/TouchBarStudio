@@ -47,12 +47,12 @@ final class AudioMeter {
         desc.uuid = UUID()
         desc.muteBehavior = .unmuted
         desc.isPrivate = true
-        desc.name = "TouchBarStudio meter"
+        desc.name = "Barlume meter"
         guard AudioHardwareCreateProcessTap(desc, &tapID) == noErr else { return }
 
         guard let outputUID = Self.defaultOutputUID() else { return }
         let dict: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "TouchBarStudio Tap",
+            kAudioAggregateDeviceNameKey: "Barlume Tap",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,

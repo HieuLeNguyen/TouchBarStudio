@@ -60,6 +60,18 @@ final class BarUI: ObservableObject {
         }
     }
     private var toastTask: Task<Void, Never>?
+    /// Hiệu ứng cắm / rút sạc đang hiện (phủ cả thanh vài giây).
+    @Published var charge: ChargeEvent?
+    private var chargeTask: Task<Void, Never>?
+
+    func showCharge(_ e: ChargeEvent) {
+        chargeTask?.cancel()
+        charge = e
+        chargeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ChargeOverlay.duration))
+            if !Task.isCancelled { self?.charge = nil }
+        }
+    }
 
     func showToast(_ m: DisplayMode) {
         toastTask?.cancel()
@@ -167,6 +179,13 @@ struct LyricsBarView: View {
         .padding(.leading, 8)
         .frame(width: Bar.width, height: Bar.height)
         .background(BarBackground(ui: ui, meter: meter))
+        // Vừa cắm / rút sạc: hiệu ứng pin phủ lên cả thanh vài giây
+        .overlay {
+            if let c = ui.charge {
+                ChargeOverlay(event: c, ui: ui).id(c.at).transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: ui.charge)
         // Bo góc theo độ cong của kính Touch Bar (tắt khi kiểm tra mép để thấy đúng rìa)
         .clipShape(RoundedRectangle(cornerRadius: settings.edgeFade > 0 && !ui.edgeTest ? Bar.cornerRadius : 0, style: .continuous))
         // Độ sáng: lớp tối phủ lên cả thanh (kể cả chữ)

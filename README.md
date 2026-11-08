@@ -1,4 +1,6 @@
-# TouchBar Studio
+<p align="center"><img src="docs/brand/AppIcon-1024.png" width="160" alt="Icon Barlume"></p>
+
+# Barlume
 
 Biến Touch Bar của MacBook Pro thành một dải màn hình sống: lời bài hát chạy kiểu karaoke, đồng hồ,
 dòng code đang gõ, bộ đếm tập trung, và linh vật pixel chạy mỗi khi Claude đang trả lời —
@@ -10,15 +12,61 @@ trên nền video, ảnh của bạn hoặc nền chủ đề vẽ bằng code.
 
 **Cần**: MacBook Pro có Touch Bar (2018 trở về sau, Intel hoặc Apple M1/M2), macOS 14 trở lên.
 
-1. Tải file `TouchBarStudio-x.y.dmg` mới nhất ở trang [Releases](../../releases/latest).
-2. Mở file `.dmg`, kéo **TouchBar Studio** vào thư mục **Applications**.
-3. Mở app. Bản hiện tại chưa được Apple công chứng nên lần đầu macOS sẽ chặn:
-   vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**, kéo xuống, bấm **Vẫn mở** (chỉ một lần).
-   <sub>Hoặc chạy trong Terminal: `xattr -dr com.apple.quarantine /Applications/TouchBarStudio.app`</sub>
-4. Cửa sổ **Bắt đầu** hiện ra: bấm cho phép từng mục (đọc nhạc từ trình duyệt, thanh đo âm, chế độ Code),
-   mục có dấu xanh là xong. Mở lại cửa sổ này bất cứ lúc nào ở menu đĩa → **Bắt đầu & cấp quyền…**
+1. Tải file `Barlume-x.y.dmg` mới nhất ở trang [Releases](../../releases/latest).
+2. Mở file `.dmg`, kéo **Barlume** thả lên thư mục **Applications** theo mũi tên.
+   Cạnh đó có **Install Guide.pdf**: hướng dẫn bằng hình, mỗi trang một bước.
+   Đừng mở app ngay trong cửa sổ `.dmg`, vì macOS không nhớ quyền cấp cho app chạy từ ổ đĩa tạm.
+
+   ![Cửa sổ .dmg: kéo Barlume sang Applications, bên dưới là file Install Guide.pdf](docs/images/dmg-install.png)
+
+3. Đẩy ổ `.dmg` ra, mở app từ **Applications** hoặc Launchpad. macOS hỏi một lần vì app tải từ Internet: bấm **Mở**.
+   <sub>Bản thử chưa công chứng (ký ad-hoc) sẽ bị chặn: vào **Cài đặt hệ thống → Quyền riêng tư & Bảo mật**,
+   kéo xuống phần Bảo mật, bấm **Vẫn mở** (chỉ một lần).</sub>
+4. Cửa sổ **Bắt đầu** hiện ra: bấm cho phép từng mục (xem bảng dưới), mục có dấu xanh là xong. Muốn xem bằng hình thì bấm
+   **Xem hướng dẫn bằng hình** (Back / Next, phím ← →); mở lại ở menu đĩa → **Hướng dẫn cài đặt từng bước…**
+
+   ![Hướng dẫn từng bước trong app: bước bật Ghi âm thanh hệ thống](docs/images/guide-window.png)
+
+### Cấp quyền để Touch Bar nhận được nhạc, âm thanh, code
+
+| Quyền | Để làm gì | Cách cấp |
+|---|---|---|
+| **Tự động hoá** (Apple Events) | Đọc bài đang phát trong Chrome, Safari, Arc, Brave, Edge, Spotify, Nhạc | Mở app nghe nhạc / trình duyệt, bấm **Cho phép** trong cửa sổ Bắt đầu; macOS hỏi một lần cho mỗi app. Bị từ chối thì bật lại ở **Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Tự động hoá → Barlume**. |
+| JavaScript từ Apple Events (trình duyệt) | Đọc trang nhạc như YouTube, Spotify web | Chrome / Arc / Brave / Edge: menu **View → Developer → Allow JavaScript from Apple Events**. Safari: **Cài đặt Safari → Nâng cao → Hiện tính năng cho nhà phát triển web**, rồi menu **Phát triển → Cho phép JavaScript từ Apple Events**. |
+| **Ghi màn hình & âm thanh hệ thống** | Thanh đo âm, nền nhảy theo nhịp (chỉ đọc mức âm lượng, không ghi lại gì) | Bấm **Bật thanh đo âm** rồi **Cho phép**; hoặc bật Barlume ở **Quyền riêng tư & Bảo mật → Ghi màn hình & âm thanh hệ thống**. Không cấp thì cột chạy hiệu ứng mẫu. |
+| **Trợ năng** (tuỳ chọn) | Chế độ Code: đọc dòng đang gõ trong VS Code, Cursor… | Bấm **Cấp quyền**, bật Barlume ở **Quyền riêng tư & Bảo mật → Trợ năng**. |
+
+Đồng hồ, Tập trung, linh vật Claude, hiệu ứng cắm sạc không cần quyền gì.
+
+**Cập nhật bản mới mà quyền "đã bật" vẫn không chạy?** Bản `.dmg` chưa ký Developer ID nên mỗi bản mới là một
+chữ ký khác: vào **Trợ năng** (hoặc **Ghi màn hình & âm thanh hệ thống**), chọn Barlume, bấm **−** để xoá,
+rồi cấp lại từ cửa sổ Bắt đầu.
 
 Xong — mở nhạc trên YouTube, Spotify… là Touch Bar hiện lời.
+
+## Tên gọi
+
+**Barlume** là tiếng Ý, nghĩa là "ánh sáng le lói". Đọc lên có chữ *bar*, đúng một dải sáng nằm trên bàn phím.
+Trước đây app tên **TouchBar Studio**. Phần bên trong giữ tên cũ để macOS không bắt cấp lại quyền và không mất dữ liệu:
+
+| Thành phần | Giá trị |
+|---|---|
+| Tên hiển thị, file `.app`, file `.dmg` | `Barlume`, `Barlume.app`, `Barlume-x.y.dmg` |
+| Bundle id | `com.nguyenvanhieu.TouchBarStudio` |
+| Tên file thực thi (`pkill -x`), target Swift, thư mục mã | `TouchBarStudio` |
+| Dữ liệu người dùng | `~/Library/Application Support/TouchBarStudio`, `~/Library/Caches/TouchBarStudio` |
+
+Đổi bundle id thì macOS coi là app khác: phải cấp lại Tự động hoá, Trợ năng, Ghi âm thanh hệ thống và mất cài đặt.
+
+## Logo
+
+Một phiến Touch Bar phát sáng xanh ngọc chiếu lên ba thứ app hiện trên đó: dòng code `</>`, linh vật pixel và đồng hồ.
+Là phương án **B2** trong 16 phương án ChatGPT vẽ cho 4 tên (Barlume, Glowline, Lumastrip, Lyra), sau đó vẽ lại riêng ở cỡ lớn.
+
+- Ảnh gốc: `docs/brand/logo-source.png`; các lưới phương án: `docs/brand/chatgpt/`.
+- `./Tools/make-icon.sh` cắt logo, đặt vào khuôn icon macOS (canvas 1024, thân bo góc 824, bóng đổ mềm) và xuất `Support/AppIcon.icns`
+  (đủ cỡ 16–1024). `build.sh`, `release.sh` chép file này vào app; ảnh hướng dẫn và cửa sổ `.dmg` cũng dùng icon này.
+- Thanh menu và nút trên Control Strip vẫn dùng SF Symbol `opticaldisc` cho gọn ở cỡ nhỏ.
 
 ## Điểm nổi bật
 
@@ -77,6 +125,15 @@ và lặp liền mạch 12 giây (ảnh chụp khi đang phát nhạc):
 
 ![Bảng chọn nền theo từng chế độ](docs/images/settings-backgrounds.png)
 
+### 🔋 Hiệu ứng cắm sạc
+
+Cắm sạc: vệt sáng quét qua, pin đầy dần tới mức thật, tia sét bật lên, dòng điện chạy từ phích cắm về pin.
+Rút sạc: phích cắm trượt ra, hiện mức pin còn lại (vàng / đỏ khi yếu). Hiện vài giây rồi trả lại chế độ đang dùng,
+kể cả khi đã ẩn thanh. Đọc nguồn điện qua IOKit, không cần cấp quyền; tắt / xem thử ở **Cài đặt → Hiệu ứng → Cắm sạc**.
+
+![Touch Bar khi vừa cắm sạc](docs/images/charge-plug.png)
+![Touch Bar khi vừa rút sạc](docs/images/charge-unplug.png)
+
 ### ✨ Và còn nữa
 
 - **Sticker Studio**: chọn ảnh → tự tách chủ thể (Vision) → thêm viền, chữ → dán lên Touch Bar.
@@ -94,9 +151,9 @@ và lặp liền mạch 12 giây (ảnh chụp khi đang phát nhạc):
 
 ```bash
 ./build.sh run            # build và mở app
-pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/TouchBarStudio.app --args --demo      # bài demo để xem hiệu ứng
-pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/TouchBarStudio.app --args --demo --demo-title "Tên bài" --demo-artist "Ca sĩ"   # bài không lời: hiện tên bài
-pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/TouchBarStudio.app --args --preview   # kèm cửa sổ xem trước
+pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/Barlume.app --args --demo      # bài demo để xem hiệu ứng
+pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/Barlume.app --args --demo --demo-title "Tên bài" --demo-artist "Ca sĩ"   # bài không lời: hiện tên bài
+pkill -x TouchBarStudio; while pgrep -qx TouchBarStudio; do sleep 0.2; done; open -n build/Barlume.app --args --preview   # kèm cửa sổ xem trước
 ```
 
 Phải tắt app và chờ nó thoát hẳn trước khi mở lại: nếu app cũ còn chạy, `open` chỉ đưa app lên chứ không nhận tham số mới. Chạy các lệnh này trong thư mục dự án.
@@ -152,7 +209,8 @@ Vùng vẽ được của Touch Bar (MacBook Pro 13") là 2008×60 px = 1004×30
 ## Phát hành
 
 ```bash
-./release.sh 0.2      # build universal (Apple Silicon + Intel), ký, đóng build/TouchBarStudio-0.2.dmg
+./release.sh 0.2      # build universal (Apple Silicon + Intel), ký, đóng build/Barlume-0.2.dmg
+                      # cửa sổ .dmg có ảnh nền + mũi tên kéo vào Applications (Tools/DMGLayout.swift, không cần Finder)
 ```
 
 Có chứng chỉ **Developer ID Application** trong keychain thì script tự ký bằng nó (hardened runtime) và,
@@ -165,7 +223,7 @@ mở được ngay, không phải bấm "Vẫn mở". Chưa có thì ký ad-hoc.
 ./Tests/run.sh
 ```
 
-Chạy ~370 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa ngữ, live, remix), so khớp lời, đọc LRC, lọc thể loại, căn lời theo phụ đề (mô phỏng MV, live chậm/nhanh, đoạn nói giữa bài, hát lại điệp khúc, phụ đề nhiễu, sai ngôn ngữ, tiếng Trung/Nhật/Hàn), chọn nguồn khi nhiều nơi phát, chọn chế độ, vuốt, nhận biết Claude, tô màu code.
+Chạy ~390 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa ngữ, live, remix), so khớp lời, đọc LRC, lọc thể loại, căn lời theo phụ đề (mô phỏng MV, live chậm/nhanh, đoạn nói giữa bài, hát lại điệp khúc, phụ đề nhiễu, sai ngôn ngữ, tiếng Trung/Nhật/Hàn), chọn nguồn khi nhiều nơi phát, chọn chế độ, vuốt, nhận biết Claude, tô màu code, cắm / rút sạc.
 
 ## Cấu trúc
 
@@ -180,4 +238,8 @@ Chạy ~370 kiểm tra logic: đọc tên bài (Việt, Anh, K-pop, J-pop, Hoa n
 - `LyricAligner` — căn lời theo phụ đề (độ lệch + tốc độ); `Rules` — chọn nguồn, chọn chế độ, vuốt.
 - `ClaudeWatcher` / `ClaudeView` — nhận biết Claude đang trả lời, linh vật chạy; `Mascot` — bộ linh vật pixel.
 - `FocusView` — Pomodoro; `Sticker` / `SubjectLift` — tách chủ thể, làm sticker; `LibraryPages` — các trang Thư viện.
+- `PowerWatcher` / `ChargeView` — theo dõi cắm / rút sạc qua IOKit, hiệu ứng pin trên Touch Bar.
+- `Tools/DMGLayout.swift` — vẽ ảnh nền cửa sổ `.dmg` và ghi `.DS_Store` (vị trí biểu tượng, cỡ cửa sổ) cho `release.sh`.
+- `Tools/InstallGuide.swift` — vẽ các màn hình hướng dẫn (tiếng Anh) thành `Resources/Guide/step-NN.png` (cửa sổ `GuideView` trong app)
+  và `Install Guide.pdf` trong `.dmg`. Sửa bước nào thì chạy lại: `swiftc -O -o .build/install-guide Tools/InstallGuide.swift && .build/install-guide Resources/Guide build/guide.pdf docs/images/bar-aurora.png`.
 - `Tools/ThemeBackgrounds.swift` + `Tools/make-backgrounds.sh` — vẽ các nền chủ đề thành video lặp (cần ffmpeg).

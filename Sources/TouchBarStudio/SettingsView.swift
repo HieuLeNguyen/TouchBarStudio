@@ -108,7 +108,8 @@ enum SettingsPage: String, Hashable, CaseIterable {
             ("Cách chữ và chế độ chuyển cảnh, và trang trí thêm cho nền.",
              ["Chọn kiểu chuyển cảnh khi đổi câu hát / đổi chế độ.",
               "Bo góc và làm tối mép để hình liền với viền kính đen của Touch Bar.",
-              "Hạt sáng, nền theo nhịp: đẹp hơn nhưng tốn thêm một chút pin."])
+              "Hạt sáng, nền theo nhịp: đẹp hơn nhưng tốn thêm một chút pin.",
+              "Cắm sạc: bật / tắt hiệu ứng pin khi cắm hoặc rút sạc, bấm Xem thử để xem."])
         case .gestures:
             ("Các thao tác chạm và vuốt trên Touch Bar.",
              ["Chọn việc mà vuốt trái / vuốt phải làm khi đang hiện lời bài hát.",
@@ -120,7 +121,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         case .permissions:
             ("Các quyền macOS mà từng tính năng cần.",
              ["Mỗi mục ghi rõ tính năng nào cần quyền gì; bấm nút để mở đúng trang trong Cài đặt hệ thống.",
-              "Bật app TouchBar Studio trong danh sách ở trang đó, rồi quay lại dùng tính năng."])
+              "Bật app Barlume trong danh sách ở trang đó, rồi quay lại dùng tính năng."])
         }
     }
 
@@ -1160,7 +1161,7 @@ struct GesturesPage: View {
             gesture("Chạm 2 lần", "Sang bài tiếp theo")
             gesture("Kéo ngang trên thanh đo âm và thời gian", "Chỉnh lời sớm / trễ (0,5 giây mỗi nấc)")
             gesture("Chạm › ở mép phải", "Trả lại Touch Bar mặc định")
-            gesture("Phím ⌃⌥T (Control + Option + T)", "Mở / đóng thanh TouchBar Studio")
+            gesture("Phím ⌃⌥T (Control + Option + T)", "Mở / đóng thanh Barlume")
         }
     }
 
@@ -1257,7 +1258,7 @@ struct ComingSoonPage: View {
         case .claude: "Linh vật chạy trên Touch Bar khi bạn đang trò chuyện với Claude."
         case .stickers: "Chọn ảnh, app tự tách chủ thể, thêm viền và chữ thành sticker dán lên Touch Bar."
         case .mascots: "Bộ linh vật pixel: Mochi, Bơ, Mây, Bíp, Lửa, Bọt, và linh vật làm từ ảnh của bạn."
-        case .effects: "Hiệu ứng chữ, hạt sáng, sóng nhạc và chuyển cảnh."
+        case .effects: "Hiệu ứng chữ, hạt sáng, sóng nhạc, cắm sạc và chuyển cảnh."
         default: ""
         }
     }

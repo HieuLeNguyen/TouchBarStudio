@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-// Bộ kiểm thử TouchBar Studio. Chạy: ./Tests/run.sh
+// Bộ kiểm thử Barlume. Chạy: ./Tests/run.sh
 // Kiểm phần logic không cần Touch Bar: đọc tên bài, so khớp lời, đọc LRC, lọc thể loại,
 // căn lời theo phụ đề (mô phỏng nhiều kiểu bản MV/live/remix), chọn nguồn phát, chọn chế độ, vuốt, tô màu code.
 
@@ -670,6 +670,29 @@ for bad in ["file:///etc/passwd", "http://example.com/a.jpg", "https://localhost
 }
 check("tên sticker có ../ bị bỏ", Sticker.url(named: "../../Backgrounds/x.png") == nil && Sticker.url(named: "/etc/hosts") == nil)
 check("tên sticker không phải png bị bỏ", Sticker.url(named: "a.txt") == nil && Sticker.url(named: "") == nil)
+
+// MARK: - Cắm / rút sạc
+
+section("Cắm và rút sạc")
+let now0 = Date()
+let onBattery = PowerRules.Reading(onAC: false, percent: 64, charging: false)
+let onAC = PowerRules.Reading(onAC: true, percent: 64, charging: true)
+check("lần đọc đầu không báo", PowerRules.event(from: nil, to: onAC, at: now0) == nil)
+check("cắm sạc thì báo cắm", PowerRules.event(from: onBattery, to: onAC, at: now0)?.plugged == true)
+check("rút sạc thì báo rút", PowerRules.event(from: onAC, to: onBattery, at: now0).map { !$0.plugged && $0.percent == 64 } == true)
+check("pin nhích lên không báo", PowerRules.event(from: onAC, to: PowerRules.Reading(onAC: true, percent: 65, charging: true), at: now0) == nil)
+check("máy không có pin không báo",
+      PowerRules.event(from: PowerRules.Reading(onAC: false, percent: nil, charging: false),
+                       to: PowerRules.Reading(onAC: true, percent: nil, charging: false), at: now0) == nil)
+check("mức pin ngoài 0…100 được kẹp lại",
+      PowerRules.event(from: onBattery, to: PowerRules.Reading(onAC: true, percent: 104, charging: false), at: now0)?.percent == 100)
+check("đọc được nguồn điện của máy này", PowerWatcher.read() != nil)
+
+section("Cài từ file .dmg")
+check("chạy trong ổ .dmg bị nhận ra", Permissions.runningFromDiskImage("/Volumes/Barlume 0.3/Barlume.app"))
+check("bản macOS chép tạm bị nhận ra",
+      Permissions.runningFromDiskImage("/private/var/folders/x/T/AppTranslocation/ABC/d/Barlume.app"))
+check("chạy từ Applications là đúng chỗ", !Permissions.runningFromDiskImage("/Applications/Barlume.app"))
 
 // MARK: - Kết quả
 

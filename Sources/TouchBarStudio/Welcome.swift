@@ -59,6 +59,12 @@ enum Permissions {
         _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
+    /// App đang chạy ngay trong file .dmg (hoặc bản macOS chép tạm vì chưa chuyển vào Applications):
+    /// quyền cấp lúc này gắn với bản tạm nên macOS không nhớ.
+    static func runningFromDiskImage(_ path: String = Bundle.main.bundlePath) -> Bool {
+        path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/")
+    }
+
     static func openPrivacy(_ pane: String) {
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(u) }
     }
@@ -140,7 +146,7 @@ struct PermissionChecklist: View {
                 Button("Mở cài đặt") { Permissions.openPrivacy("Privacy_ScreenCapture") }
             }
         }
-        Card(title: "Chế độ Code (tuỳ chọn)", footer: "Cần quyền Trợ năng để đọc dòng đang gõ trong VS Code, Cursor… Không dùng chế độ Code thì bỏ qua.") {
+        Card(title: "Chế độ Code (tuỳ chọn)", footer: "Cần quyền Trợ năng để đọc dòng đang gõ trong VS Code, Cursor… Không dùng chế độ Code thì bỏ qua. Vừa cài bản mới mà công tắc đã bật vẫn báo chưa cấp: chọn Barlume trong danh sách Trợ năng, bấm − để xoá, rồi bấm Cấp quyền lại.") {
             HStack {
                 status(model.accessibility ? .done : .todo)
                 Text(model.accessibility ? "Đã cấp quyền Trợ năng" : "Chưa cấp quyền Trợ năng")
@@ -179,7 +185,7 @@ struct PermissionChecklist: View {
             case .denied:
                 status(.warn)
                 Text(s.player.name).frame(width: 70, alignment: .leading)
-                Text("Đã bị từ chối: bật lại TouchBar Studio trong Tự động hoá").foregroundStyle(.secondary)
+                Text("Đã bị từ chối: bật lại Barlume trong Tự động hoá").foregroundStyle(.secondary)
                 Spacer()
                 Button("Mở cài đặt") { Permissions.openPrivacy("Privacy_Automation") }
             case .granted:
@@ -206,11 +212,33 @@ struct PermissionChecklist: View {
     }
 }
 
+/// Mở app ngay trong cửa sổ .dmg: nhắc kéo vào Applications trước, không thì quyền cấp xong sẽ mất.
+struct InstallWarning: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.title3)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Bạn đang mở app ngay trong file .dmg").font(.headline)
+                Text("macOS sẽ không nhớ quyền cấp cho bản này. Thoát app, kéo Barlume vào thư mục Applications (cửa sổ .dmg có mũi tên chỉ chỗ thả), đẩy file .dmg ra rồi mở lại app từ Applications.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Mở thư mục Applications") { NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications")) }
+                    Button("Thoát app") { NSApp.terminate(nil) }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
+    }
+}
+
 /// Cửa sổ chào mừng ở lần mở đầu tiên.
 struct WelcomeView: View {
     @StateObject private var model = PermissionModel()
     let startMeter: () -> Void
     let openSettings: () -> Void
+    let openGuide: () -> Void
     let close: () -> Void
 
     var body: some View {
@@ -218,13 +246,29 @@ struct WelcomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 12) {
-                        Image(systemName: "opticaldisc").font(.system(size: 34)).foregroundStyle(Color.accentColor)
+                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Chào mừng tới TouchBar Studio").font(.title2.weight(.semibold))
+                            Text("Chào mừng tới Barlume").font(.title2.weight(.semibold))
                             Text("App chạy trên thanh menu (biểu tượng đĩa). Touch Bar tự hiện lời khi có nhạc, đồng hồ, code, linh vật khi Claude trả lời.")
                                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    if Permissions.runningFromDiskImage() { InstallWarning() }
+                    Button { openGuide() } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "photo.on.rectangle.angled").font(.title2).foregroundStyle(Color.accentColor)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Xem hướng dẫn bằng hình").font(.headline)
+                                Text("Từng bước có ảnh màn hình, bấm Next để qua bước sau").font(.callout).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.08)))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     Text("Cấp vài quyền dưới đây là dùng được ngay. Mục có dấu xanh là xong.")
                         .font(.callout)
                     PermissionChecklist(model: model, startMeter: startMeter)

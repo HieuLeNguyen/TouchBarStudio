@@ -220,6 +220,11 @@ struct StickerStudioPage: View {
 
 // MARK: Hiệu ứng
 
+extension Notification.Name {
+    /// Nút Xem thử hiệu ứng sạc (object: true = cắm, false = rút).
+    static let previewCharge = Notification.Name("TouchBarStudio.previewCharge")
+}
+
 struct EffectsPage: View {
     @ObservedObject var settings = Settings.shared
 
@@ -245,6 +250,16 @@ struct EffectsPage: View {
             ToggleRow(title: "Hạt sáng", detail: "Những đốm sáng nhỏ trôi chậm, lấp lánh", isOn: $settings.particles)
             ToggleRow(title: "Nền theo nhịp", detail: "Nền ửng sáng theo tiếng trống (cần quyền ghi âm thanh hệ thống như thanh đo âm)",
                       isOn: $settings.beatPulse)
+        }
+        Card(title: "Cắm sạc", footer: "Đọc trạng thái nguồn điện của macOS, không cần cấp quyền. Touch Bar đang tắt thanh custom thì hiệu ứng vẫn hiện rồi tự trả lại.") {
+            ToggleRow(title: "Hiệu ứng khi cắm / rút sạc",
+                      detail: "Pin đầy dần, tia sét và dòng điện chạy khi cắm; mức pin còn lại khi rút",
+                      isOn: $settings.chargeEffect)
+            HStack {
+                Spacer()
+                Button("Xem thử cắm sạc") { NotificationCenter.default.post(name: .previewCharge, object: true) }
+                Button("Xem thử rút sạc") { NotificationCenter.default.post(name: .previewCharge, object: false) }
+            }
         }
     }
 }

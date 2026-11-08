@@ -127,6 +127,8 @@ final class Settings: ObservableObject {
     @Published var edgeFade: Double { didSet { d.set(edgeFade, forKey: "edgeFade") } }
     /// Nền sáng lên theo nhịp trống (từ thanh đo âm).
     @Published var beatPulse: Bool { didSet { d.set(beatPulse, forKey: "beatPulse") } }
+    /// Cắm / rút sạc thì Touch Bar hiện hiệu ứng pin vài giây.
+    @Published var chargeEffect: Bool { didSet { d.set(chargeEffect, forKey: "chargeEffect") } }
 
     private init() {
         let order = (d.stringArray(forKey: "modeOrder") ?? []).compactMap(DisplayMode.init(rawValue:))
@@ -164,6 +166,7 @@ final class Settings: ObservableObject {
         transition = Transition(rawValue: d.string(forKey: "transition") ?? "") ?? .cube
         particles = d.object(forKey: "particles") as? Bool ?? false
         beatPulse = d.object(forKey: "beatPulse") as? Bool ?? false
+        chargeEffect = d.object(forKey: "chargeEffect") as? Bool ?? true
         edgeFade = d.object(forKey: "edgeFade") as? Double ?? 0.6
         barBrightness = d.object(forKey: "barBrightness") as? Double ?? 1
         showBackground = d.object(forKey: "showBackground") as? Bool ?? true

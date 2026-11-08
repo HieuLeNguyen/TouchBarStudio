@@ -49,7 +49,7 @@ final class NowPlaying: ObservableObject {
                       "Câu mới lật lên từ mặt dưới khối hộp", "",
                       "Một câu thật dài để thử chữ tự trượt sang trái khi hát quá chỗ trống còn lại trên thanh",
                       "Sắp hết bài thì thẻ tiếp theo hiện ra", "Cảm ơn bạn đã xem bản demo"]
-        title = "Bản demo"; artist = "TouchBar Studio"; duration = 26
+        title = "Bản demo"; artist = "Barlume"; duration = 26
         lyrics = sample.enumerated().map { LyricLine(time: 1 + Double($0.offset) * 3.4, text: $0.element) }
         nextTitle = "Bài tiếp theo (demo)"
         if let customTitle {

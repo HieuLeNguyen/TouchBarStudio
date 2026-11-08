@@ -11,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let code = CodeWatcher()
     private let claude = ClaudeWatcher()
     private let focus = FocusTimer()
+    private let power = PowerWatcher()
+    /// Đang hiện hiệu ứng cắm / rút sạc tới lúc này: giữ thanh custom kể cả khi người dùng đã ẩn.
+    private var chargeUntil = Date.distantPast
     private var presenter: TouchBarPresenter!
     private var statusItem: NSStatusItem!
     private var previewWindow: NSWindow?
@@ -41,6 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if args.contains("--demo") { np.startDemo(title: arg("--demo-title"), artist: arg("--demo-artist")) } else { np.start() }
         code.start()
         claude.start()
+        power.onChange = { [weak self] e in self?.showCharge(e) }
+        power.start()
+        NotificationCenter.default.addObserver(forName: .previewCharge, object: nil, queue: .main) { [weak self] n in
+            let plugged = n.object as? Bool ?? true
+            MainActor.assumeIsolated { self?.showCharge(PowerWatcher.sample(plugged: plugged), force: true) }
+        }
         // Lần mở đầu tiên: hiện thanh ngay để thấy app đang chạy, và mở cửa sổ Bắt đầu để cấp quyền
         if !UserDefaults.standard.bool(forKey: "welcomeShown") && !args.contains("--demo") {
             UserDefaults.standard.set(true, forKey: "welcomeShown")
@@ -89,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "swipeLeft": self?.swipeLeft()
                 case "swipeRight": self?.swipeRight()
                 case "settings": self?.showSettings()
+                case "guide": self?.showGuide()
                 case "toggle": self?.toggleFromTray()
                 case "openClock": self?.openBar(.clock)
                 case "focusStart": self?.focus.start()
@@ -101,6 +111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "bgOn": Settings.shared.showBackground = true
                 case "dim50": Settings.shared.barBrightness = 0.5
                 case "dim100": Settings.shared.barBrightness = 1
+                case "charge": self?.showCharge(PowerWatcher.sample(plugged: true), force: true)
+                case "unplug": self?.showCharge(PowerWatcher.sample(plugged: false), force: true)
                 default: break
                 }
             }
@@ -163,8 +175,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let m = manualMode, !availableModes.contains(m) { manualMode = nil }
         let mode = ModeRules.shown(manual: manualMode, auto: auto, available: availableModes)
         if ui.mode != mode { ui.mode = mode }
-        // Hiện khi có chế độ đang có nội dung (theo cấu hình), hoặc người dùng đã vuốt chọn một chế độ
-        let want = (auto != nil || manualMode != nil || userOpened) && !userHidden
+        // Hiện khi có chế độ đang có nội dung (theo cấu hình), hoặc người dùng đã vuốt chọn một chế độ.
+        // Hiệu ứng sạc hiện vài giây cả khi thanh đang ẩn, xong thì trả lại như cũ.
+        let charging = Date() < chargeUntil
+        let want = charging || ((auto != nil || manualMode != nil || userOpened) && !userHidden)
         if want && !presenter.isPresented { presenter.present() }
         if !want && presenter.isPresented { presenter.dismiss() }
         let active = presenter.isPresented || previewWindow?.isVisible == true || settingsWindow?.isVisible == true
@@ -199,6 +213,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let d = try? JSONSerialization.data(withJSONObject: s, options: [.sortedKeys]) {
             try? d.write(to: dir.appendingPathComponent("state.json"))
+        }
+    }
+
+    // MARK: Hiệu ứng cắm / rút sạc
+
+    /// `force`: nút Xem thử / lệnh kiểm thử, hiện cả khi đã tắt hiệu ứng trong cài đặt.
+    private func showCharge(_ e: ChargeEvent, force: Bool = false) {
+        guard force || Settings.shared.chargeEffect else { Log.write("power: hiệu ứng sạc đang tắt trong Cài đặt"); return }
+        ui.showCharge(e)
+        chargeUntil = Date().addingTimeInterval(ChargeOverlay.duration + 0.4)
+        updatePresentation()
+        DispatchQueue.main.asyncAfter(deadline: .now() + ChargeOverlay.duration + 0.5) { [weak self] in
+            MainActor.assumeIsolated { self?.updatePresentation() }
         }
     }
 
@@ -302,7 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "opticaldisc", accessibilityDescription: "TouchBar Studio")
+        statusItem.button?.image = NSImage(systemSymbolName: "opticaldisc", accessibilityDescription: "Barlume")
         let menu = NSMenu()
         infoItem.isEnabled = false
         menu.addItem(infoItem)
@@ -334,15 +361,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let help = NSMenuItem(title: "Bắt đầu & cấp quyền…", action: #selector(showWelcome), keyEquivalent: "")
         help.target = self
         menu.addItem(help)
+        let guide = NSMenuItem(title: "Hướng dẫn cài đặt từng bước…", action: #selector(showGuide), keyEquivalent: "")
+        guide.target = self
+        menu.addItem(guide)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Thoát TouchBar Studio", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Thoát Barlume", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         menu.delegate = self
         statusItem.menu = menu
         refreshMenu()
     }
 
     private func refreshMenu() {
-        showItem.title = presenter.isPresented ? "Trả lại Touch Bar mặc định" : "Mở thanh TouchBar Studio"
+        showItem.title = presenter.isPresented ? "Trả lại Touch Bar mặc định" : "Mở thanh Barlume"
         if np.hasTrack {
             let lyr = np.lyricsLoading ? "đang tìm lời" : (np.lyrics.isEmpty ? "không có lời đồng bộ" : "\(np.lyrics.count) câu")
             infoItem.title = "\(np.title) — \(np.source?.label ?? "") — \(lyr)"
@@ -467,7 +497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let v = makeHostingView(scale: scale)
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: Bar.width * scale, height: Bar.height * scale),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "TouchBar Studio — xem trước"
+            w.title = "Barlume — xem trước"
             w.contentView = v
             w.isReleasedWhenClosed = false
             w.center()
@@ -479,7 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Cửa sổ cài đặt
 
-    private var settingsWindow: NSWindow?
+    fileprivate var settingsWindow: NSWindow?
 
     @objc func showSettings() {
         if settingsWindow == nil {
@@ -487,7 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 640),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
-            w.title = "TouchBar Studio"
+            w.title = "Barlume"
             w.titlebarAppearsTransparent = true
             w.toolbarStyle = .unified
             w.contentMinSize = NSSize(width: 860, height: 520)
@@ -508,17 +538,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updatePresentation()
     }
 
-    private var welcomeWindow: NSWindow?
+    fileprivate var welcomeWindow: NSWindow?
+    fileprivate var guideWindow: NSWindow?
 
     /// Cửa sổ "Bắt đầu": tự hiện ở lần mở đầu tiên, mở lại từ menu đĩa.
     @objc func showWelcome() {
         if welcomeWindow == nil {
             let root = WelcomeView(startMeter: { [weak self] in self?.meter.start() },
                                    openSettings: { [weak self] in self?.showSettings() },
+                                   openGuide: { [weak self] in self?.showGuide() },
                                    close: { [weak self] in self?.welcomeWindow?.close() })
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 640), styleMask: [.titled, .closable],
                              backing: .buffered, defer: false)
-            w.title = "Bắt đầu với TouchBar Studio"
+            w.title = "Bắt đầu với Barlume"
             w.contentView = NSHostingView(rootView: root)
             w.isReleasedWhenClosed = false
             w.center()
@@ -533,6 +565,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         welcomeWindow?.makeKeyAndOrderFront(nil)
+    }
+}
+
+extension AppDelegate {
+    /// Cửa sổ hướng dẫn bằng hình (Back / Next).
+    @objc func showGuide() {
+        if guideWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 880, height: 600), styleMask: [.titled, .closable, .resizable],
+                             backing: .buffered, defer: false)
+            w.title = "Hướng dẫn cài đặt Barlume"
+            w.contentView = NSHostingView(rootView: GuideView())
+            w.contentAspectRatio = NSSize(width: 960, height: 652)
+            w.isReleasedWhenClosed = false
+            w.center()
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.guideWindow = nil
+                    if self?.settingsWindow?.isVisible != true && self?.welcomeWindow?.isVisible != true { NSApp.setActivationPolicy(.accessory) }
+                }
+            }
+            guideWindow = w
+        }
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        guideWindow?.makeKeyAndOrderFront(nil)
     }
 }
 

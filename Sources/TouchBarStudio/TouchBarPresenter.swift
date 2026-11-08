@@ -24,7 +24,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     func installTrayButton() {
         let item = NSCustomTouchBarItem(identifier: Self.trayID)
-        let button = NSButton(image: NSImage(systemSymbolName: "opticaldisc", accessibilityDescription: "TouchBar Studio")!,
+        let button = NSButton(image: NSImage(systemSymbolName: "opticaldisc", accessibilityDescription: "Barlume")!,
                               target: self, action: #selector(trayTapped))
         item.view = button
         trayItem = item

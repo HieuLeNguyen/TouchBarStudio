@@ -18,7 +18,7 @@ actor LyricsService {
         let c = URLSessionConfiguration.ephemeral
         c.httpCookieAcceptPolicy = .never
         c.httpShouldSetCookies = false
-        c.httpAdditionalHeaders = ["User-Agent": "TouchBarStudio/0.1 (macOS Touch Bar lyrics)"]
+        c.httpAdditionalHeaders = ["User-Agent": "Barlume/0.1 (macOS Touch Bar lyrics)"]
         c.timeoutIntervalForRequest = 8
         return URLSession(configuration: c)
     }()
