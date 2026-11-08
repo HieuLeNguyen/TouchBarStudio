@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 # Chứng chỉ ký cố định để macOS nhớ quyền (Trợ năng, Apple Events) qua các lần build.
 # Đổi bằng biến môi trường SIGN_ID nếu muốn; "-" là ký ad-hoc.
-SIGN_ID="${SIGN_ID:-BE319CF9F09C6BD26F2C795DB3BD7E378F7A60F9}"
+SIGN_ID="${SIGN_ID:-C2354FBAB54FF2208C45C28779D30A83CC898902}"
 
 swift build -c release
 APP=build/TouchBarStudio.app
